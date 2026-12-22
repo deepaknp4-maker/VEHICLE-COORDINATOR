@@ -70,8 +70,9 @@ const SECTIONS = {
 
 const FIELDS = {
   Vehicles: ['Project','Site','Vehicle Type','Vehicle Number','Driver Name','Driver Phone','Duty From','Duty To','Status'],
-  GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','GRN Booked','Remarks'],
-  RentalLPO: ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoices Received','Status','Remarks'],
+  GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','Invoice Number','GRN Number','Remarks'],
+  RentalLPO: ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoice Number','GRN Number','Remarks'],
+  LPOInvoices: ['LPO Number','Invoice Number','Month','Amount','GRN Number'],
   Compliance: ['Vehicle Number','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Driver Name','License Expiry','Driver ID Expiry'],
   Incidents: ['Date','Vehicle Number','Driver Name','Type','Amount','Details','Status'],
   PettyReceived: ['Date','Amount','Note'],
@@ -79,10 +80,9 @@ const FIELDS = {
 };
 
 const OPTIONS = {
-  'RentalLPO.Type': ['Rental','Repair','Oil Service','Other'],
-  'RentalLPO.Status': ['Open','Closed']
+  'RentalLPO.Type': ['Rental','Oil Service','Other']
 };
-const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','GRN Booked','Bill Received'];
+const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','Bill Received'];
 const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date'];
 const DATE_WARN = {
   RentalLPO: ['End Date'],
@@ -119,9 +119,11 @@ function rowStatus(tab, r) {
 }
 
 function garageStage(r) {
-  if (yes(r['GRN Booked'])) return 'Closed';
-  if (yes(r['Invoice Received'])) return 'Open - waiting GRN';
-  if (yes(r['LPO Ready'])) return 'Open - waiting invoice';
+  const grn = r['GRN Number'] || yes(r['GRN Booked']);
+  const inv = r['Invoice Number'] || yes(r['Invoice Received']);
+  if (grn) return 'Closed';
+  if (inv) return 'Open - waiting GRN';
+  if (yes(r['LPO Ready']) || r['LPO Number']) return 'Open - waiting invoice';
   if (yes(r['CS Approved'])) return 'Open - waiting LPO';
   if (yes(r['CS Created'])) return 'Open - waiting approval';
   if (yes(r['Quotations Received'])) return 'Open - CS to create';
@@ -178,22 +180,22 @@ function showSection(t) {
   });
 }
 
-function openForm(tab, id) {
+function openForm(tab, id, preset) {
   const rows = data[tab] || [];
   const r = id ? rows.find(x => x.ID === id) || {} : {};
   let h = '<h3>' + (id ? 'Edit' : 'Add') + ' - ' + tab + '</h3>';
   FIELDS[tab].forEach(f => {
-    const v = r[f] || '';
+    const v = r[f] || (preset && preset[f]) || '';
     const opts = OPTIONS[tab + '.' + f];
     if (opts) {
       h += '<label>' + f + '</label><select data-f="' + f + '"><option></option>' + opts.map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
     } else if (YESNO.includes(f)) {
       h += '<label>' + f + '</label><select data-f="' + f + '"><option></option><option' + (yes(v) ? ' selected' : '') + '>Yes</option><option' + (String(v).toLowerCase() === 'no' ? ' selected' : '') + '>No</option></select>';
     } else {
-      h += '<label>' + f + '</label><input data-f="' + f + '" type="' + (DATEF.includes(f) ? 'date' : 'text') + '" value="' + esc(v) + '">';
+      h += '<label>' + f + '</label><input data-f="' + f + '" type="' + (DATEF.includes(f) ? 'date' : f === 'Month' ? 'month' : 'text') + '" value="' + esc(v) + '">';
     }
   });
-  h += '<div class="row"><button class="btn" onclick="saveForm(\'' + tab + '\',\'' + (id || '') + '\')">Save</button><button class="btn blue" onclick="closeForm()">Cancel</button></div>';
+  h += '<div class="row"><button class="btn" onclick="saveForm(\'' + tab + '\',\'' + (id || '') + '\')">Save</button><button class="btn blue" onclick="cancelForm(\'' + tab + '\')">Cancel</button></div>';
   document.getElementById('modalCard').innerHTML = h;
   document.getElementById('modal').classList.remove('hidden');
 }
@@ -203,18 +205,19 @@ function closeForm() { document.getElementById('modal').classList.add('hidden');
 async function saveForm(tab, id) {
   const row = {};
   document.querySelectorAll('#modalCard [data-f]').forEach(el => row[el.dataset.f] = el.value);
+  if (tab === 'LPOInvoices') lastLpo = row['LPO Number'];
   const ok = await api(id ? { action: 'update', tab: tab, id: id, row: row } : { action: 'add', tab: tab, row: row });
-  if (ok) { closeForm(); reload(); }
+  if (ok) { closeForm(); await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
 }
 
 async function removeRow(tab, id) {
   if (!confirm('Delete this row?')) return;
-  if (await api({ action: 'delete', tab: tab, id: id })) reload();
+  if (await api({ action: 'delete', tab: tab, id: id })) { await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
 }
 
 function download(key) {
   const rows = shown[key] || [];
-  const clean = rows.map(r => { const o = { ...r }; delete o.ID; return o; });
+  const clean = rows.map(r => { const o = { ...r }; delete o.ID; Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; }); return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean), key);
   XLSX.writeFile(wb, key + '.xlsx');
@@ -227,6 +230,7 @@ function renderSection(key) {
   const f = box.querySelector('.f') ? box.querySelector('.f').value : '';
 
   if (key === 'Petty') { renderPetty(box, q); return; }
+  if (key === 'RentalLPO') { renderLpo(box, q, f); return; }
 
   let rows = (data[key] || []).slice();
   if (key === 'GarageRepairs') {
@@ -249,6 +253,80 @@ function renderSection(key) {
   h += '</table>';
   box.querySelector('.scroll').innerHTML = h;
 }
+
+let lastLpo = '';
+
+function expMonths(r) {
+  const a = new Date(r['Start Date']), b = new Date(r['End Date']);
+  if (isNaN(a) || isNaN(b)) return 0;
+  let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+  if (b.getDate() >= a.getDate()) m++;
+  return Math.max(m, 0);
+}
+
+function lpoRows() {
+  const out = [];
+  const invs = data.LPOInvoices || [];
+  (data.RentalLPO || []).forEach(r => {
+    const type = r.Type || 'Rental';
+    let inv, grn, status;
+    if (type === 'Rental') {
+      const mine = invs.filter(i => i['LPO Number'] === r['LPO Number']);
+      const withGrn = mine.filter(i => i['GRN Number']).length;
+      const exp = expMonths(r);
+      inv = mine.length + (exp ? ' / ' + exp : '');
+      grn = withGrn + ' / ' + mine.length;
+      status = (mine.length > 0 && mine.length >= exp && withGrn >= mine.length) ? 'Closed' : 'Open';
+    } else {
+      inv = r['Invoice Number'] || '-';
+      grn = r['GRN Number'] || '-';
+      status = r['GRN Number'] ? 'Closed' : 'Open';
+    }
+    out.push({ 'LPO Number': r['LPO Number'], Type: type, Company: r.Company, Vehicles: r.Vehicles, 'Start Date': r['Start Date'], 'End Date': r['End Date'], Invoices: inv, GRN: grn, Status: status, ID: r.ID, _src: 'lpo', _warn: type === 'Rental' ? rowStatus('RentalLPO', r) : '' });
+  });
+  (data.GarageRepairs || []).forEach(r => {
+    if (!(yes(r['LPO Ready']) || r['LPO Number'])) return;
+    const grnDone = r['GRN Number'] || yes(r['GRN Booked']);
+    out.push({ 'LPO Number': r['LPO Number'], Type: 'Repair', Company: r.Garage, Vehicles: r['Vehicle Number'], 'Start Date': '', 'End Date': '', Invoices: r['Invoice Number'] || (yes(r['Invoice Received']) ? 'Received' : '-'), GRN: r['GRN Number'] || (yes(r['GRN Booked']) ? 'Done' : '-'), Status: grnDone ? 'Closed' : 'Open', ID: r.ID, _src: 'repair', _warn: '' });
+  });
+  return out;
+}
+
+function renderLpo(box, q, f) {
+  let rows = lpoRows();
+  if (f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? r._warn === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
+  rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
+  shown.RentalLPO = rows;
+  const cols = ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoices','GRN','Status'];
+  let h = '<table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '<th></th></tr>';
+  rows.forEach(r => {
+    let btn;
+    if (r._src === 'repair') {
+      btn = '<button class="btn small blue" onclick="openForm(\'GarageRepairs\',\'' + r.ID + '\')">Repair</button>';
+    } else {
+      btn = (r.Type === 'Rental' ? '<button class="btn small" onclick="openInvoices(decodeURIComponent(\'' + encodeURIComponent(r['LPO Number']) + '\'))">Invoices</button> ' : '') +
+        '<button class="btn small blue" onclick="openForm(\'RentalLPO\',\'' + r.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'RentalLPO\',\'' + r.ID + '\')">X</button>';
+    }
+    h += '<tr class="' + r._warn + '">' + cols.map(c => '<td>' + esc(r[c]) + '</td>').join('') + '<td>' + btn + '</td></tr>';
+  });
+  h += '</table>';
+  box.querySelector('.scroll').innerHTML = h;
+}
+
+function openInvoices(lpo) {
+  lastLpo = lpo;
+  const mine = (data.LPOInvoices || []).filter(i => i['LPO Number'] === lpo);
+  let h = '<h3>Invoices - ' + esc(lpo) + '</h3><div class="scroll"><table><tr><th>Month</th><th>Invoice No</th><th>Amount</th><th>GRN No</th><th></th></tr>';
+  mine.forEach(i => {
+    h += '<tr class="' + (i['GRN Number'] ? '' : 'warn') + '"><td>' + esc(i['Month']) + '</td><td>' + esc(i['Invoice Number']) + '</td><td>' + esc(i['Amount']) + '</td><td>' + esc(i['GRN Number']) + '</td>' +
+      '<td><button class="btn small blue" onclick="openForm(\'LPOInvoices\',\'' + i.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'LPOInvoices\',\'' + i.ID + '\')">X</button></td></tr>';
+  });
+  h += '</table></div><div class="row"><button class="btn" onclick="openForm(\'LPOInvoices\',\'\',{\'LPO Number\':lastLpo})">+ Add invoice</button><button class="btn blue" onclick="closeForm()">Close</button></div>';
+  document.getElementById('modalCard').innerHTML = h;
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function cancelForm(tab) { closeForm(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
 
 function pettyTotals() {
   const iss = data.PettyIssued || [];
@@ -296,6 +374,7 @@ function renderPetty(box, q) {
 function summary() {
   const cnt = (tab, s) => (data[tab] || []).filter(r => rowStatus(tab, r) === s).length;
   const openRep = (data.GarageRepairs || []).filter(r => garageStage(r) !== 'Closed').length;
+  const openLpo = lpoRows().filter(r => r.Status === 'Open').length;
   const t = pettyTotals();
   document.getElementById('summary').innerHTML =
     '<div class="pill warn">LPO expiring in 30 days: ' + cnt('RentalLPO', 'warn') + '</div>' +
@@ -303,6 +382,7 @@ function summary() {
     '<div class="pill warn">Documents expiring in 30 days: ' + cnt('Compliance', 'warn') + '</div>' +
     '<div class="pill bad">Documents expired: ' + cnt('Compliance', 'bad') + '</div>' +
     '<div class="pill">Open garage repairs: ' + openRep + '</div>' +
+    '<div class="pill">Open LPOs: ' + openLpo + '</div>' +
     '<div class="pill big">Petty cash in hand: ' + t.cashInHand.toFixed(2) + '</div>';
 }
 
