@@ -47,13 +47,13 @@
 <div id="modal" class="modal hidden"><div class="card" id="modalCard"></div></div>
 
 <script>
-const API = "https://script.google.com/macros/s/AKfycbyCiLonuS_nd8hqrlFjNxUBECtA-UqaUYUnpN8MQ_81puZYyXuoQqH9nk60xN_-PKjArQ/exec";
+const API = 'PASTE_WEB_APP_URL';
 const DAY = 86400000;
 
 const SECTIONS = {
   Vehicles: 'Vehicles and Drivers',
   GarageRepairs: 'Garage Repairs',
-  RentalLPO: 'Rental LPO',
+  RentalLPO: 'LPO',
   Compliance: 'Compliance',
   Incidents: 'Incidents',
   Petty: 'Petty Cash'
@@ -62,13 +62,17 @@ const SECTIONS = {
 const FIELDS = {
   Vehicles: ['Project','Site','Vehicle Type','Vehicle Number','Driver Name','Driver Phone','Duty From','Duty To','Status'],
   GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','GRN Booked','Remarks'],
-  RentalLPO: ['LPO Number','Rental Company','Vehicles','Start Date','End Date','Invoices Received','Remarks'],
+  RentalLPO: ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoices Received','Status','Remarks'],
   Compliance: ['Vehicle Number','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Driver Name','License Expiry','Driver ID Expiry'],
   Incidents: ['Date','Vehicle Number','Driver Name','Type','Amount','Details','Status'],
   PettyReceived: ['Date','Amount','Note'],
   PettyIssued: ['Date','Driver','Amount Given','Purpose','Vehicle or Project','Invoice Number','Bill Type','Bill Amount','Bill Received']
 };
 
+const OPTIONS = {
+  'RentalLPO.Type': ['Rental','Repair','Oil Service','Other'],
+  'RentalLPO.Status': ['Open','Closed']
+};
 const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','GRN Booked','Bill Received'];
 const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date'];
 const DATE_WARN = {
@@ -155,7 +159,10 @@ function openForm(tab, id) {
   let h = '<h3>' + (id ? 'Edit' : 'Add') + ' - ' + tab + '</h3>';
   FIELDS[tab].forEach(f => {
     const v = r[f] || '';
-    if (YESNO.includes(f)) {
+    const opts = OPTIONS[tab + '.' + f];
+    if (opts) {
+      h += '<label>' + f + '</label><select data-f="' + f + '"><option></option>' + opts.map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
+    } else if (YESNO.includes(f)) {
       h += '<label>' + f + '</label><select data-f="' + f + '"><option></option><option' + (yes(v) ? ' selected' : '') + '>Yes</option><option' + (String(v).toLowerCase() === 'no' ? ' selected' : '') + '>No</option></select>';
     } else {
       h += '<label>' + f + '</label><input data-f="' + f + '" type="' + (DATEF.includes(f) ? 'date' : 'text') + '" value="' + esc(v) + '">';
@@ -202,7 +209,7 @@ function renderSection(key) {
     if (f === 'Open') rows = rows.filter(r => r.Stage !== 'Closed');
     if (f === 'Closed') rows = rows.filter(r => r.Stage === 'Closed');
   }
-  if (key === 'RentalLPO' && f) rows = rows.filter(r => rowStatus(key, r) === f);
+  if (key === 'RentalLPO' && f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? rowStatus(key, r) === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
   if (key === 'Vehicles' && f) rows = rows.filter(r => r.Status === f);
   rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
   shown[key] = rows;
@@ -281,7 +288,7 @@ function build() {
     nav.innerHTML += '<button id="nav-' + k + '" onclick="showSection(\'' + k + '\')">' + SECTIONS[k] + '</button>';
     let filter = '';
     if (k === 'GarageRepairs') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Open</option><option>Closed</option></select>';
-    if (k === 'RentalLPO') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option value="warn">Expiring soon</option><option value="bad">Expired</option></select>';
+    if (k === 'RentalLPO') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Rental</option><option>Repair</option><option>Oil Service</option><option>Other</option><option>Open</option><option>Closed</option><option value="warn">Expiring soon</option><option value="bad">Expired</option></select>';
     if (k === 'Vehicles') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option></select>';
     let buttons = '';
     if (k !== 'Petty') buttons = '<button class="btn" onclick="openForm(\'' + k + '\')">+ Add</button><button class="btn blue" onclick="download(\'' + k + '\')">Download Excel</button>';
