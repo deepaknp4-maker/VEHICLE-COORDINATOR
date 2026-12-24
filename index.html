@@ -28,6 +28,7 @@
   th { background: #e8edf3; }
   tr.warn td { background: #fff3b0; }
   tr.bad td { background: #ffc9c9; }
+  tr.ok td { background: #d7f0e0; }
   .hidden { display: none !important; }
   a { color: #1f5fbf; }
   .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 10; }
@@ -61,18 +62,23 @@ const DAY = 86400000;
 
 const SECTIONS = {
   Vehicles: 'Vehicles and Drivers',
+  History: 'Vehicle History',
   GarageRepairs: 'Garage Repairs',
   RentalLPO: 'LPO',
+  Equipment: 'Equipment',
+  Bookings: 'Bookings',
   Compliance: 'Compliance',
   Incidents: 'Incidents',
   Petty: 'Petty Cash'
 };
 
 const FIELDS = {
-  Vehicles: ['Project','Site','Vehicle Type','Vehicle Number','Driver Name','Driver Phone','Duty From','Duty To','Status'],
+  Vehicles: ['Project','Site','Vehicle Type','Vehicle Number','Driver Name','Driver Phone','Duty From','Duty To','Status','Driver Until'],
   GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','Invoice Number','GRN Number','Remarks'],
   RentalLPO: ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoice Number','GRN Number','Remarks'],
   LPOInvoices: ['LPO Number','Invoice Number','Month','Amount','GRN Number'],
+  Equipment: ['Equipment Type','Equipment Number','Make or Model','Remarks'],
+  Bookings: ['Equipment Number','Project','Booked By','Date From','Date To','Email Sent','Remarks'],
   Compliance: ['Vehicle Number','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Driver Name','License Expiry','Driver ID Expiry'],
   Incidents: ['Date','Vehicle Number','Driver Name','Type','Amount','Details','Status'],
   PettyReceived: ['Date','Amount','Note'],
@@ -82,8 +88,8 @@ const FIELDS = {
 const OPTIONS = {
   'RentalLPO.Type': ['Rental','Oil Service','Other']
 };
-const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','Bill Received'];
-const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date'];
+const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','Bill Received','Email Sent'];
+const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date','Date From','Date To','Driver Until'];
 const DATE_WARN = {
   RentalLPO: ['End Date'],
   Compliance: ['Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry']
@@ -186,7 +192,7 @@ function openForm(tab, id, preset) {
   let h = '<h3>' + (id ? 'Edit' : 'Add') + ' - ' + tab + '</h3>';
   FIELDS[tab].forEach(f => {
     const v = r[f] || (preset && preset[f]) || '';
-    const opts = OPTIONS[tab + '.' + f];
+    const opts = OPTIONS[tab + '.' + f] || dynOpts(tab, f);
     if (opts) {
       h += '<label>' + f + '</label><select data-f="' + f + '"><option></option>' + opts.map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
     } else if (YESNO.includes(f)) {
@@ -205,6 +211,11 @@ function closeForm() { document.getElementById('modal').classList.add('hidden');
 async function saveForm(tab, id) {
   const row = {};
   document.querySelectorAll('#modalCard [data-f]').forEach(el => row[el.dataset.f] = el.value);
+  if (tab === 'Bookings') {
+    if (dateOnly(row['Date To']) < dateOnly(row['Date From'])) { alert('Date To is before Date From'); return; }
+    const c = findClash(row, id);
+    if (c && !confirm('Already booked: ' + c['Equipment Number'] + ' for ' + c['Project'] + ' (' + c['Date From'] + ' to ' + c['Date To'] + '). Save anyway?')) return;
+  }
   if (tab === 'LPOInvoices') lastLpo = row['LPO Number'];
   const ok = await api(id ? { action: 'update', tab: tab, id: id, row: row } : { action: 'add', tab: tab, row: row });
   if (ok) { closeForm(); await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
@@ -230,6 +241,7 @@ function renderSection(key) {
   const f = box.querySelector('.f') ? box.querySelector('.f').value : '';
 
   if (key === 'Petty') { renderPetty(box, q); return; }
+  if (key === 'History') { renderHistory(box); return; }
   if (key === 'RentalLPO') { renderLpo(box, q, f); return; }
 
   let rows = (data[key] || []).slice();
@@ -239,19 +251,116 @@ function renderSection(key) {
     if (f === 'Closed') rows = rows.filter(r => r.Stage === 'Closed');
   }
   if (key === 'RentalLPO' && f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? rowStatus(key, r) === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
-  if (key === 'Vehicles' && f) rows = rows.filter(r => r.Status === f);
+  if (key === 'Vehicles') {
+    const past = r => r['Driver Until'] && dateOnly(r['Driver Until']) < dateOnly(new Date());
+    if (f === 'Past drivers') rows = rows.filter(past);
+    else { rows = rows.filter(r => !past(r)); if (f) rows = rows.filter(r => r.Status === f); }
+  }
+  if (key === 'Bookings') {
+    rows = rows.map(r => ({ ...r, Status: bookStatus(r) }));
+    if (f) rows = rows.filter(r => r.Status === f);
+  }
+  if (key === 'Equipment') {
+    rows = rows.map(r => ({ ...r, Availability: availability(r) }));
+    if (f) rows = rows.filter(r => f === 'Available' ? r.Availability.startsWith('Available') : r.Availability.startsWith('Booked'));
+  }
   rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
   shown[key] = rows;
 
-  const cols = FIELDS[key].concat(key === 'GarageRepairs' ? ['Stage'] : []);
+  const cols = FIELDS[key].concat(key === 'GarageRepairs' ? ['Stage'] : key === 'Bookings' ? ['Status'] : key === 'Equipment' ? ['Availability'] : []);
   let h = '<table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '<th></th></tr>';
   rows.forEach(r => {
-    h += '<tr class="' + rowStatus(key, r) + '">' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') +
+    h += '<tr class="' + (rowStatus(key, r) || rowClass(key, r)) + '">' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') +
       '<td><button class="btn small blue" onclick="openForm(\'' + key + '\',\'' + r.ID + '\')">Edit</button> ' +
       '<button class="btn small red" onclick="removeRow(\'' + key + '\',\'' + r.ID + '\')">X</button></td></tr>';
   });
   h += '</table>';
   box.querySelector('.scroll').innerHTML = h;
+}
+
+function dateOnly(v) { const d = new Date(v); return isNaN(d) ? NaN : d.setHours(0, 0, 0, 0); }
+
+function bookStatus(b) {
+  const f = dateOnly(b['Date From']), t = dateOnly(b['Date To']), today = dateOnly(new Date());
+  if (isNaN(f) || isNaN(t)) return '';
+  if (today < f) return 'Upcoming';
+  if (today > t) return 'Completed';
+  return 'Active';
+}
+
+function availability(e) {
+  const mine = (data.Bookings || []).filter(b => b['Equipment Number'] === e['Equipment Number']);
+  const act = mine.find(b => bookStatus(b) === 'Active');
+  if (act) return 'Booked till ' + act['Date To'] + ' (' + act['Project'] + ')';
+  const up = mine.filter(b => bookStatus(b) === 'Upcoming').sort((a, b) => dateOnly(a['Date From']) - dateOnly(b['Date From']))[0];
+  return up ? 'Available (next: ' + up['Date From'] + ')' : 'Available';
+}
+
+function rowClass(key, r) {
+  if (key === 'Bookings' && r.Status === 'Active') return 'ok';
+  if (key === 'Equipment' && String(r.Availability).startsWith('Booked')) return 'warn';
+  return '';
+}
+
+function findClash(row, id) {
+  return (data.Bookings || []).find(b => b.ID !== id && b['Equipment Number'] === row['Equipment Number'] &&
+    dateOnly(b['Date From']) <= dateOnly(row['Date To']) && dateOnly(row['Date From']) <= dateOnly(b['Date To']));
+}
+
+function dynOpts(tab, f) {
+  if (tab === 'Bookings' && f === 'Equipment Number') return (data.Equipment || []).map(e => e['Equipment Number']);
+  return null;
+}
+
+function renderHistory(box) {
+  const q = box.querySelector('.q').value.trim().toLowerCase();
+  const out = box.querySelector('.scroll');
+  if (!q) { out.innerHTML = '<p>Type a vehicle number to see its full history.</p>'; return; }
+  const nums = new Set();
+  [['Vehicles', 'Vehicle Number'], ['GarageRepairs', 'Vehicle Number'], ['Compliance', 'Vehicle Number'], ['Incidents', 'Vehicle Number'], ['Equipment', 'Equipment Number']]
+    .forEach(p => (data[p[0]] || []).forEach(r => { if (r[p[1]]) nums.add(r[p[1]]); }));
+  const all = Array.from(nums);
+  let hit = all.filter(x => x.toLowerCase() === q);
+  if (!hit.length) hit = all.filter(x => x.toLowerCase().includes(q));
+  if (!hit.length) { out.innerHTML = '<p>No vehicle found.</p>'; return; }
+  if (hit.length > 1) {
+    out.innerHTML = '<p>Select one:</p>' + hit.map(x => '<button class="btn small blue" style="margin:3px" onclick="pickHistory(decodeURIComponent(\'' + encodeURIComponent(x) + '\'))">' + esc(x) + '</button>').join('');
+    return;
+  }
+  out.innerHTML = historyHtml(hit[0]);
+}
+
+function pickHistory(num) {
+  const box = document.getElementById('box-History');
+  box.querySelector('.q').value = num;
+  renderHistory(box);
+}
+
+function historyHtml(num) {
+  const low = num.toLowerCase();
+  const eq = v => String(v || '').trim().toLowerCase() === low;
+  const tbl = (title, cols, rows) => '<h3>' + title + ' (' + rows.length + ')</h3>' + (rows.length ?
+    '<div class="scroll"><table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '</tr>' +
+    rows.map(r => '<tr>' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') + '</tr>').join('') + '</table></div>' : '<p>None</p>');
+  const veh = (data.Vehicles || []).filter(r => eq(r['Vehicle Number']));
+  const rep = (data.GarageRepairs || []).filter(r => eq(r['Vehicle Number'])).map(r => ({ ...r, Stage: garageStage(r) }));
+  const inc = (data.Incidents || []).filter(r => eq(r['Vehicle Number']));
+  const comp = (data.Compliance || []).filter(r => eq(r['Vehicle Number']));
+  const lpo = lpoRows().filter(r => String(r.Vehicles || '').toLowerCase().includes(low));
+  const petty = (data.PettyIssued || []).filter(r => eq(r['Vehicle or Project']));
+  const equip = (data.Equipment || []).filter(r => eq(r['Equipment Number']));
+  const book = (data.Bookings || []).filter(r => eq(r['Equipment Number'])).map(r => ({ ...r, Status: bookStatus(r) }));
+  const open = rep.filter(r => r.Stage !== 'Closed').length;
+  let h = '<div class="summary"><div class="pill big">' + esc(num) + '</div><div class="pill">Repairs: ' + rep.length + ' (open ' + open + ')</div><div class="pill">Drivers on record: ' + new Set(veh.map(r => r['Driver Name'])).size + '</div><div class="pill">Incidents: ' + inc.length + '</div></div>';
+  if (equip.length) h += tbl('Equipment details', ['Equipment Type', 'Equipment Number', 'Make or Model', 'Remarks'], equip);
+  h += tbl('Vehicle and drivers', ['Project', 'Site', 'Vehicle Type', 'Driver Name', 'Driver Phone', 'Duty From', 'Duty To', 'Status', 'Driver Until'], veh);
+  h += tbl('Repairs', ['Garage', 'LPO Number', 'Invoice Number', 'GRN Number', 'Stage', 'Remarks'], rep);
+  h += tbl('LPOs', ['LPO Number', 'Type', 'Company', 'Invoices', 'GRN', 'Status'], lpo);
+  h += tbl('Incidents and fines', ['Date', 'Driver Name', 'Type', 'Amount', 'Details', 'Status'], inc);
+  h += tbl('Document dates', ['Registration Expiry', 'Insurance Expiry', 'Istimara Expiry', 'Next Service Date', 'Next Service KM', 'License Expiry', 'Driver ID Expiry'], comp);
+  h += tbl('Petty cash given for this vehicle', ['Date', 'Driver', 'Amount Given', 'Purpose', 'Bill Amount'], petty);
+  if (book.length) h += tbl('Bookings', ['Project', 'Booked By', 'Date From', 'Date To', 'Status'], book);
+  return h;
 }
 
 let lastLpo = '';
@@ -375,6 +484,7 @@ function summary() {
   const cnt = (tab, s) => (data[tab] || []).filter(r => rowStatus(tab, r) === s).length;
   const openRep = (data.GarageRepairs || []).filter(r => garageStage(r) !== 'Closed').length;
   const openLpo = lpoRows().filter(r => r.Status === 'Open').length;
+  const bookedNow = (data.Equipment || []).filter(e => availability(e).startsWith('Booked')).length;
   const t = pettyTotals();
   document.getElementById('summary').innerHTML =
     '<div class="pill warn">LPO expiring in 30 days: ' + cnt('RentalLPO', 'warn') + '</div>' +
@@ -383,6 +493,7 @@ function summary() {
     '<div class="pill bad">Documents expired: ' + cnt('Compliance', 'bad') + '</div>' +
     '<div class="pill">Open garage repairs: ' + openRep + '</div>' +
     '<div class="pill">Open LPOs: ' + openLpo + '</div>' +
+    '<div class="pill">Equipment booked now: ' + bookedNow + ' / ' + (data.Equipment || []).length + '</div>' +
     '<div class="pill big">Petty cash in hand: ' + t.cashInHand.toFixed(2) + '</div>';
 }
 
@@ -394,10 +505,12 @@ function build() {
     let filter = '';
     if (k === 'GarageRepairs') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Open</option><option>Closed</option></select>';
     if (k === 'RentalLPO') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Rental</option><option>Repair</option><option>Oil Service</option><option>Other</option><option>Open</option><option>Closed</option><option value="warn">Expiring soon</option><option value="bad">Expired</option></select>';
-    if (k === 'Vehicles') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option></select>';
+    if (k === 'Vehicles') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option><option>Past drivers</option></select>';
+    if (k === 'Bookings') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Upcoming</option><option>Active</option><option>Completed</option></select>';
+    if (k === 'Equipment') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Available</option><option>Booked</option></select>';
     let buttons = '';
-    if (k !== 'Petty') buttons = '<button class="btn" onclick="openForm(\'' + k + '\')">+ Add</button><button class="btn blue" onclick="download(\'' + k + '\')">Download Excel</button>';
-    sec.innerHTML += '<div id="box-' + k + '" class="hidden"><div class="bar"><input class="q" placeholder="Search vehicle, driver, project, site..." oninput="renderSection(\'' + k + '\')">' + filter + buttons + '</div><div class="scroll">Loading...</div></div>';
+    if (k !== 'Petty' && k !== 'History') buttons = '<button class="btn" onclick="openForm(\'' + k + '\')">+ Add</button><button class="btn blue" onclick="download(\'' + k + '\')">Download Excel</button>';
+    sec.innerHTML += '<div id="box-' + k + '" class="hidden"><div class="bar"><input class="q" placeholder="' + (k === 'History' ? 'Type vehicle number...' : 'Search vehicle, driver, project, site...') + '" oninput="renderSection(\'' + k + '\')">' + filter + buttons + '</div><div class="scroll">Loading...</div></div>';
   });
   showSection('Vehicles');
 }
