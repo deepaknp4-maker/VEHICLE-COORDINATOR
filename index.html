@@ -56,6 +56,7 @@
 <div id="modal" class="modal hidden"><div class="card" id="modalCard"></div></div>
 <div id="loader" class="loader hidden"><svg class="truck" width="140" height="70" viewBox="0 0 120 60"><rect x="5" y="20" width="50" height="20" fill="#2e5c99"/><polygon points="55,40 55,20 80,20 94,32 110,32 110,40" fill="#1f7a4d"/><polygon points="60,24 78,24 87,32 60,32" fill="#cfe8ff"/><g class="wheel"><circle cx="28" cy="44" r="10" fill="#222"/><circle cx="28" cy="44" r="4" fill="#ccc"/><line x1="28" y1="36" x2="28" y2="52" stroke="#ccc" stroke-width="2"/><line x1="20" y1="44" x2="36" y2="44" stroke="#ccc" stroke-width="2"/></g><g class="wheel"><circle cx="88" cy="44" r="10" fill="#222"/><circle cx="88" cy="44" r="4" fill="#ccc"/><line x1="88" y1="36" x2="88" y2="52" stroke="#ccc" stroke-width="2"/><line x1="80" y1="44" x2="96" y2="44" stroke="#ccc" stroke-width="2"/></g></svg><div class="lane"></div><div id="loaderMsg">Loading...</div></div>
 
+<input type="file" id="importFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="doImport(this)">
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbyCiLonuS_nd8hqrlFjNxUBECtA-UqaUYUnpN8MQ_81puZYyXuoQqH9nk60xN_-PKjArQ/exec';
 const DAY = 86400000;
@@ -68,6 +69,8 @@ const SECTIONS = {
   Equipment: 'Equipment',
   Bookings: 'Bookings',
   Compliance: 'Compliance',
+  Renewals: 'Renewals',
+  Fuel: 'Fuel',
   Incidents: 'Incidents',
   Petty: 'Petty Cash'
 };
@@ -76,21 +79,29 @@ const FIELDS = {
   Vehicles: ['Project','Site','Vehicle Type','Vehicle Number','Driver Name','Driver Phone','Duty From','Duty To','Status','Driver Until'],
   GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','Invoice Number','GRN Number','Remarks'],
   RentalLPO: ['LPO Number','Type','Company','Vehicles','Start Date','End Date','Invoice Number','GRN Number','Remarks'],
+  Renewals: ['Vehicle Number','Document','Renewed On','Cost','New Expiry','Paid From','Reference','Remarks'],
+  Fuel: ['Month','Vehicle Number','Fuel Type','Litres','Amount','Source','Bill Reference','Remarks'],
   LPOInvoices: ['LPO Number','Invoice Number','Month','Amount','GRN Number'],
   Equipment: ['Equipment Type','Equipment Number','Make or Model','Remarks'],
   Bookings: ['Equipment Number','Project','Booked By','Date From','Date To','Email Sent','Remarks'],
-  Compliance: ['Vehicle Number','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Driver Name','License Expiry','Driver ID Expiry'],
+  Compliance: ['Vehicle Number','Ownership','Rental Company','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Driver Name','License Expiry','Driver ID Expiry'],
   Incidents: ['Date','Vehicle Number','Driver Name','Type','Amount','Details','Status'],
   PettyReceived: ['Date','Amount','Note'],
   PettyIssued: ['Date','Driver','Amount Given','Purpose','Vehicle or Project','Invoice Number','Bill Type','Bill Amount','Bill Received']
 };
 
 const OPTIONS = {
-  'RentalLPO.Type': ['Rental','Oil Service','Other']
+  'RentalLPO.Type': ['Rental','Oil Service','Other'],
+  'Renewals.Document': ['Istimara','Insurance','Registration','Driver License','Driver ID','Other'],
+  'Renewals.Paid From': ['Accounts','Petty Cash','Other'],
+  'Compliance.Ownership': ['Own','Rental'],
+  'Fuel.Fuel Type': ['Petrol','Diesel'],
+  'Fuel.Source': ['WOQOD Chip','Petty Cash','Other']
 };
 const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','Bill Received','Email Sent'];
-const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date','Date From','Date To','Driver Until'];
+const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date','Date From','Date To','Driver Until','Renewed On','New Expiry'];
 const DATE_WARN = {
+  Vehicles: ['Istimara Expiry'],
   RentalLPO: ['End Date'],
   Compliance: ['Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry']
 };
@@ -174,6 +185,7 @@ async function reload() {
     data = await res.json();
     Object.keys(SECTIONS).forEach(renderSection);
     summary();
+    refreshRentalFilter();
   } finally {
     hideLoader();
   }
@@ -201,6 +213,10 @@ function openForm(tab, id, preset) {
       h += '<label>' + f + '</label><input data-f="' + f + '" type="' + (DATEF.includes(f) ? 'date' : f === 'Month' ? 'month' : 'text') + '" value="' + esc(v) + '">';
     }
   });
+  if (tab === 'Compliance') {
+    const names = Array.from(new Set((data.Compliance || []).map(c => c['Rental Company']).filter(Boolean)));
+    h = h.replace('data-f="Rental Company"', 'data-f="Rental Company" list="rcList"') + '<datalist id="rcList">' + names.map(x => '<option value="' + esc(x) + '"></option>').join('') + '</datalist>';
+  }
   h += '<div class="row"><button class="btn" onclick="saveForm(\'' + tab + '\',\'' + (id || '') + '\')">Save</button><button class="btn blue" onclick="cancelForm(\'' + tab + '\')">Cancel</button></div>';
   document.getElementById('modalCard').innerHTML = h;
   document.getElementById('modal').classList.remove('hidden');
@@ -218,7 +234,7 @@ async function saveForm(tab, id) {
   }
   if (tab === 'LPOInvoices') lastLpo = row['LPO Number'];
   const ok = await api(id ? { action: 'update', tab: tab, id: id, row: row } : { action: 'add', tab: tab, row: row });
-  if (ok) { closeForm(); await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
+  if (ok) { if (tab === 'Renewals') await syncExpiry(row); closeForm(); await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
 }
 
 async function removeRow(tab, id) {
@@ -252,9 +268,17 @@ function renderSection(key) {
   }
   if (key === 'RentalLPO' && f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? rowStatus(key, r) === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
   if (key === 'Vehicles') {
+    const cm = {};
+    (data.Compliance || []).forEach(c => { cm[String(c['Vehicle Number']).trim().toLowerCase()] = c; });
+    rows = rows.map(r => { const c = cm[String(r['Vehicle Number']).trim().toLowerCase()]; return { ...r, Ownership: ownerText(c), 'Istimara Expiry': c ? (c['Istimara Expiry'] || '') : '' }; });
     const past = r => r['Driver Until'] && dateOnly(r['Driver Until']) < dateOnly(new Date());
     if (f === 'Past drivers') rows = rows.filter(past);
-    else { rows = rows.filter(r => !past(r)); if (f) rows = rows.filter(r => r.Status === f); }
+    else {
+      rows = rows.filter(r => !past(r));
+      if (f === 'Own' || f === 'Rental') rows = rows.filter(r => r.Ownership.startsWith(f));
+      else if (f.startsWith('Rental - ')) rows = rows.filter(r => r.Ownership === f);
+      else if (f) rows = rows.filter(r => r.Status === f);
+    }
   }
   if (key === 'Bookings') {
     rows = rows.map(r => ({ ...r, Status: bookStatus(r) }));
@@ -267,7 +291,7 @@ function renderSection(key) {
   rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
   shown[key] = rows;
 
-  const cols = FIELDS[key].concat(key === 'GarageRepairs' ? ['Stage'] : key === 'Bookings' ? ['Status'] : key === 'Equipment' ? ['Availability'] : []);
+  const cols = FIELDS[key].concat(key === 'GarageRepairs' ? ['Stage'] : key === 'Bookings' ? ['Status'] : key === 'Equipment' ? ['Availability'] : key === 'Vehicles' ? ['Ownership','Istimara Expiry'] : []);
   let h = '<table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '<th></th></tr>';
   rows.forEach(r => {
     h += '<tr class="' + (rowStatus(key, r) || rowClass(key, r)) + '">' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') +
@@ -275,7 +299,44 @@ function renderSection(key) {
       '<button class="btn small red" onclick="removeRow(\'' + key + '\',\'' + r.ID + '\')">X</button></td></tr>';
   });
   h += '</table>';
+  if (key === 'Renewals') h += '<p><b>Total cost: ' + rows.reduce((a, r) => a + n(r['Cost']), 0).toFixed(2) + '</b></p>';
+  if (key === 'Fuel') h += '<p><b>Total litres: ' + rows.reduce((a, r) => a + n(r['Litres']), 0).toFixed(2) + ' | Total amount: ' + rows.reduce((a, r) => a + n(r['Amount']), 0).toFixed(2) + '</b></p>';
   box.querySelector('.scroll').innerHTML = h;
+}
+
+function refreshRentalFilter() {
+  const sel = document.querySelector('#box-Vehicles .f');
+  if (!sel) return;
+  const keep = sel.value;
+  const names = Array.from(new Set((data.Compliance || []).filter(c => c.Ownership === 'Rental' && c['Rental Company']).map(c => c['Rental Company']))).sort();
+  sel.innerHTML = '<option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option><option>Own</option><option>Rental</option>' + names.map(x => '<option>Rental - ' + esc(x) + '</option>').join('') + '<option>Past drivers</option>';
+  sel.value = keep;
+}
+
+function pickImport(tab) { const i = document.getElementById('importFile'); i.dataset.tab = tab; i.click(); }
+
+async function doImport(input) {
+  const file = input.files[0]; const tab = input.dataset.tab; input.value = '';
+  if (!file) return;
+  try {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+    const cols = FIELDS[tab];
+    const rows = raw.map(r => { const o = {}; cols.forEach(c => { if (r[c] !== undefined) o[c] = String(r[c]).trim(); }); return o; }).filter(o => o['Vehicle Number']);
+    if (!rows.length) { alert('No rows found. The first row must have these headings: ' + cols.join(', ')); return; }
+    if (!confirm('Import ' + rows.length + ' rows into ' + tab + '?')) return;
+    for (let i = 0; i < rows.length; i += 150) {
+      if (!(await api({ action: 'addMany', tab: tab, rows: rows.slice(i, i + 150) }))) return;
+    }
+    await reload();
+  } catch (e) { hideLoader(); alert('Could not read the file. Use .xlsx or .csv with the correct headings.'); }
+}
+
+function ownerText(c) {
+  if (!c) return '-';
+  if (c.Ownership === 'Rental') return 'Rental - ' + (c['Rental Company'] || '');
+  if (c.Ownership === 'Own') return 'Own';
+  return '-';
 }
 
 function dateOnly(v) { const d = new Date(v); return isNaN(d) ? NaN : d.setHours(0, 0, 0, 0); }
@@ -339,9 +400,10 @@ function pickHistory(num) {
 function historyHtml(num) {
   const low = num.toLowerCase();
   const eq = v => String(v || '').trim().toLowerCase() === low;
-  const tbl = (title, cols, rows) => '<h3>' + title + ' (' + rows.length + ')</h3>' + (rows.length ?
+  const sets = [];
+  const tbl = (title, cols, rows) => (sets.push([title, cols, rows]), '<h3>' + title + ' (' + rows.length + ')</h3>' + (rows.length ?
     '<div class="scroll"><table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '</tr>' +
-    rows.map(r => '<tr>' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') + '</tr>').join('') + '</table></div>' : '<p>None</p>');
+    rows.map(r => '<tr>' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') + '</tr>').join('') + '</table></div>' : '<p>None</p>'));
   const veh = (data.Vehicles || []).filter(r => eq(r['Vehicle Number']));
   const rep = (data.GarageRepairs || []).filter(r => eq(r['Vehicle Number'])).map(r => ({ ...r, Stage: garageStage(r) }));
   const inc = (data.Incidents || []).filter(r => eq(r['Vehicle Number']));
@@ -351,16 +413,62 @@ function historyHtml(num) {
   const equip = (data.Equipment || []).filter(r => eq(r['Equipment Number']));
   const book = (data.Bookings || []).filter(r => eq(r['Equipment Number'])).map(r => ({ ...r, Status: bookStatus(r) }));
   const open = rep.filter(r => r.Stage !== 'Closed').length;
-  let h = '<div class="summary"><div class="pill big">' + esc(num) + '</div><div class="pill">Repairs: ' + rep.length + ' (open ' + open + ')</div><div class="pill">Drivers on record: ' + new Set(veh.map(r => r['Driver Name'])).size + '</div><div class="pill">Incidents: ' + inc.length + '</div></div>';
+  const fuelRows = (data.Fuel || []).filter(r => eq(r['Vehicle Number']));
+  const fuelCost = fuelRows.reduce((a, r) => a + n(r['Amount']), 0);
+  const renCost = (data.Renewals || []).filter(r => eq(r['Vehicle Number'])).reduce((a, r) => a + n(r['Cost']), 0);
+  let h = '<div class="summary"><div class="pill big">' + esc(num) + '</div><div class="pill">Ownership: ' + ownerText(comp[0]) + '</div><div class="pill">Repairs: ' + rep.length + ' (open ' + open + ')</div><div class="pill">Drivers on record: ' + new Set(veh.map(r => r['Driver Name'])).size + '</div><div class="pill">Incidents: ' + inc.length + '</div><div class="pill">Renewal cost: ' + renCost.toFixed(2) + '</div><div class="pill">Fuel cost: ' + fuelCost.toFixed(2) + '</div></div>';
   if (equip.length) h += tbl('Equipment details', ['Equipment Type', 'Equipment Number', 'Make or Model', 'Remarks'], equip);
   h += tbl('Vehicle and drivers', ['Project', 'Site', 'Vehicle Type', 'Driver Name', 'Driver Phone', 'Duty From', 'Duty To', 'Status', 'Driver Until'], veh);
   h += tbl('Repairs', ['Garage', 'LPO Number', 'Invoice Number', 'GRN Number', 'Stage', 'Remarks'], rep);
   h += tbl('LPOs', ['LPO Number', 'Type', 'Company', 'Invoices', 'GRN', 'Status'], lpo);
   h += tbl('Incidents and fines', ['Date', 'Driver Name', 'Type', 'Amount', 'Details', 'Status'], inc);
-  h += tbl('Document dates', ['Registration Expiry', 'Insurance Expiry', 'Istimara Expiry', 'Next Service Date', 'Next Service KM', 'License Expiry', 'Driver ID Expiry'], comp);
+  h += tbl('Document dates', ['Ownership', 'Rental Company', 'Registration Expiry', 'Insurance Expiry', 'Istimara Expiry', 'Next Service Date', 'Next Service KM', 'License Expiry', 'Driver ID Expiry'], comp);
+  h += tbl('Fuel', ['Month', 'Fuel Type', 'Litres', 'Amount', 'Source', 'Bill Reference'], fuelRows);
+  h += tbl('Renewals', ['Document', 'Renewed On', 'Cost', 'New Expiry', 'Paid From', 'Reference'], (data.Renewals || []).filter(r => eq(r['Vehicle Number'])));
   h += tbl('Petty cash given for this vehicle', ['Date', 'Driver', 'Amount Given', 'Purpose', 'Bill Amount'], petty);
   if (book.length) h += tbl('Bookings', ['Project', 'Booked By', 'Date From', 'Date To', 'Status'], book);
+  histSets = sets; histNum = num;
   return h;
+}
+
+let histSets = [], histNum = '';
+
+function downloadHistory() {
+  if (!histSets.length) { alert('Search a vehicle first'); return; }
+  const wb = XLSX.utils.book_new();
+  histSets.forEach(x => {
+    if (!x[2].length) return;
+    const rows = x[2].map(r => { const o = {}; x[1].forEach(c => o[c] = r[c] == null ? '' : r[c]); return o; });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), x[0].replace(/[^A-Za-z0-9 ]/g, '').substring(0, 31));
+  });
+  XLSX.writeFile(wb, 'History-' + histNum + '.xlsx');
+}
+
+function downloadPetty() {
+  const clean = rows => (rows || []).map(r => { const o = { ...r }; delete o.ID; return o; });
+  const t = pettyTotals();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ 'Cash in hand': t.cashInHand, 'Total received': t.rec, 'Total given to drivers': t.giv, 'Given, bill pending': t.pending }]), 'Summary');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean(shown.PettyReceived)), 'Received');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean(shown.PettyIssued)), 'Given to drivers');
+  XLSX.writeFile(wb, 'PettyCash.xlsx');
+}
+
+function downloadInvoices() {
+  const rows = (data.LPOInvoices || []).filter(i => i['LPO Number'] === lastLpo).map(i => { const o = { ...i }; delete o.ID; return o; });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Invoices');
+  XLSX.writeFile(wb, 'Invoices-' + lastLpo + '.xlsx');
+}
+
+async function syncExpiry(row) {
+  const col = { 'Istimara': 'Istimara Expiry', 'Insurance': 'Insurance Expiry', 'Registration': 'Registration Expiry', 'Driver License': 'License Expiry', 'Driver ID': 'Driver ID Expiry' }[row['Document']];
+  if (!col || !row['New Expiry']) return;
+  const key = String(row['Vehicle Number']).trim().toLowerCase();
+  const c = (data.Compliance || []).find(x => String(x['Vehicle Number']).trim().toLowerCase() === key);
+  if (!c) { alert('Renewal saved. No Compliance row found for this vehicle, so the expiry date was not updated.'); return; }
+  const upd = {}; upd[col] = row['New Expiry'];
+  await api({ action: 'update', tab: 'Compliance', id: c.ID, row: upd });
 }
 
 let lastLpo = '';
@@ -430,7 +538,7 @@ function openInvoices(lpo) {
     h += '<tr class="' + (i['GRN Number'] ? '' : 'warn') + '"><td>' + esc(i['Month']) + '</td><td>' + esc(i['Invoice Number']) + '</td><td>' + esc(i['Amount']) + '</td><td>' + esc(i['GRN Number']) + '</td>' +
       '<td><button class="btn small blue" onclick="openForm(\'LPOInvoices\',\'' + i.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'LPOInvoices\',\'' + i.ID + '\')">X</button></td></tr>';
   });
-  h += '</table></div><div class="row"><button class="btn" onclick="openForm(\'LPOInvoices\',\'\',{\'LPO Number\':lastLpo})">+ Add invoice</button><button class="btn blue" onclick="closeForm()">Close</button></div>';
+  h += '</table></div><div class="row"><button class="btn" onclick="openForm(\'LPOInvoices\',\'\',{\'LPO Number\':lastLpo})">+ Add invoice</button><button class="btn blue" onclick="downloadInvoices()">Excel</button><button class="btn blue" onclick="closeForm()">Close</button></div>';
   document.getElementById('modalCard').innerHTML = h;
   document.getElementById('modal').classList.remove('hidden');
 }
@@ -484,6 +592,11 @@ function summary() {
   const cnt = (tab, s) => (data[tab] || []).filter(r => rowStatus(tab, r) === s).length;
   const openRep = (data.GarageRepairs || []).filter(r => garageStage(r) !== 'Closed').length;
   const openLpo = lpoRows().filter(r => r.Status === 'Open').length;
+  const istDue = (data.Compliance || []).filter(c => dateStatus(c['Istimara Expiry']));
+  const istOwn = istDue.filter(c => c.Ownership !== 'Rental').length;
+  const rc = {};
+  istDue.filter(c => c.Ownership === 'Rental').forEach(c => { const k = c['Rental Company'] || 'Rental'; rc[k] = (rc[k] || 0) + 1; });
+  const istRental = Object.keys(rc).map(k => ', ' + k + ' ' + rc[k]).join('');
   const bookedNow = (data.Equipment || []).filter(e => availability(e).startsWith('Booked')).length;
   const t = pettyTotals();
   document.getElementById('summary').innerHTML =
@@ -493,6 +606,7 @@ function summary() {
     '<div class="pill bad">Documents expired: ' + cnt('Compliance', 'bad') + '</div>' +
     '<div class="pill">Open garage repairs: ' + openRep + '</div>' +
     '<div class="pill">Open LPOs: ' + openLpo + '</div>' +
+    '<div class="pill ' + (istDue.length ? 'warn' : '') + '">Istimara due or expired: own ' + istOwn + istRental + '</div>' +
     '<div class="pill">Equipment booked now: ' + bookedNow + ' / ' + (data.Equipment || []).length + '</div>' +
     '<div class="pill big">Petty cash in hand: ' + t.cashInHand.toFixed(2) + '</div>';
 }
@@ -505,11 +619,14 @@ function build() {
     let filter = '';
     if (k === 'GarageRepairs') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Open</option><option>Closed</option></select>';
     if (k === 'RentalLPO') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Rental</option><option>Repair</option><option>Oil Service</option><option>Other</option><option>Open</option><option>Closed</option><option value="warn">Expiring soon</option><option value="bad">Expired</option></select>';
-    if (k === 'Vehicles') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option><option>Past drivers</option></select>';
+    if (k === 'Vehicles') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Running</option><option>In Garage</option><option>Spare</option><option>Own</option><option>Rental</option><option>Past drivers</option></select>';
     if (k === 'Bookings') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Upcoming</option><option>Active</option><option>Completed</option></select>';
     if (k === 'Equipment') filter = '<select class="f" onchange="renderSection(\'' + k + '\')"><option value="">All</option><option>Available</option><option>Booked</option></select>';
     let buttons = '';
     if (k !== 'Petty' && k !== 'History') buttons = '<button class="btn" onclick="openForm(\'' + k + '\')">+ Add</button><button class="btn blue" onclick="download(\'' + k + '\')">Download Excel</button>';
+    if (k === 'Fuel') buttons += '<button class="btn blue" onclick="pickImport(\'Fuel\')">Import Excel</button>';
+    if (k === 'Petty') buttons = '<button class="btn blue" onclick="downloadPetty()">Download Excel</button>';
+    if (k === 'History') buttons = '<button class="btn blue" onclick="downloadHistory()">Download Excel</button>';
     sec.innerHTML += '<div id="box-' + k + '" class="hidden"><div class="bar"><input class="q" placeholder="' + (k === 'History' ? 'Type vehicle number...' : 'Search vehicle, driver, project, site...') + '" oninput="renderSection(\'' + k + '\')">' + filter + buttons + '</div><div class="scroll">Loading...</div></div>';
   });
   showSection('Vehicles');
