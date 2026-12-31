@@ -6,59 +6,86 @@
 <title>Vehicle Coordinator</title>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
 <style>
-  body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f8; }
-  nav { display: flex; overflow-x: auto; background: #1f3a5f; position: sticky; top: 0; z-index: 5; }
-  nav button { flex: none; padding: 14px 16px; border: 0; background: none; color: #fff; font-size: 15px; }
-  nav button.active { background: #2e5c99; }
-  .wrap { padding: 12px; }
-  .summary { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-  .pill { padding: 8px 12px; border-radius: 6px; background: #fff; font-size: 14px; }
-  .pill.warn { background: #fff3b0; }
-  .pill.bad { background: #ffc9c9; }
-  .pill.big { background: #d7f0e0; font-weight: bold; }
-  .bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-  .bar input, .bar select { flex: 1; min-width: 140px; padding: 10px; font-size: 15px; }
-  .btn { padding: 10px 14px; background: #1f7a4d; color: #fff; border: 0; border-radius: 4px; font-size: 14px; }
-  .btn.blue { background: #2e5c99; }
-  .btn.red { background: #b33a3a; }
-  .btn.small { padding: 5px 9px; font-size: 13px; }
-  .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; background: #fff; font-size: 14px; }
-  th, td { padding: 8px; border-bottom: 1px solid #ddd; text-align: left; white-space: nowrap; }
-  th { background: #e8edf3; }
-  tr.warn td { background: #fff3b0; }
-  tr.bad td { background: #ffc9c9; }
-  tr.ok td { background: #d7f0e0; }
-  .hidden { display: none !important; }
-  a { color: #1f5fbf; }
-  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 10; }
-  .modal .card { background: #fff; padding: 16px; border-radius: 8px; width: 92%; max-width: 420px; max-height: 88vh; overflow-y: auto; }
-  .card label { display: block; margin-top: 8px; font-size: 13px; color: #444; }
-  .card input, .card select { width: 100%; padding: 9px; font-size: 15px; box-sizing: border-box; }
-  .card .row { display: flex; gap: 8px; margin-top: 14px; }
-  .loader { position: fixed; inset: 0; background: rgba(255,255,255,.9); z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .loader .truck { animation: bob .35s ease-in-out infinite alternate; }
-  .loader .lane { width: 240px; height: 4px; margin-top: -2px; background: repeating-linear-gradient(90deg, #777 0 20px, transparent 20px 40px); animation: lane .5s linear infinite; }
-  .loader .wheel { transform-box: fill-box; transform-origin: center; animation: spin .5s linear infinite; }
-  .loader #loaderMsg { margin-top: 14px; font-size: 16px; color: #1f3a5f; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes lane { to { background-position: -40px 0; } }
-  @keyframes bob { from { transform: translateY(0); } to { transform: translateY(-3px); } }
-  h3 { margin: 14px 0 6px; }
+:root { --blue:#2563eb; --purple:#7c3aed; --green:#16a34a; --red:#dc2626; --amber:#f59e0b; --ink:#0f172a; --mut:#64748b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin:0; font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; background:#eef2f7; color:var(--ink); padding-bottom:84px; }
+.hidden { display:none !important; }
+a { color:var(--blue); }
+.hdr { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px; padding:12px 14px; color:#fff; background:linear-gradient(135deg,#1e3a8a,#7c3aed); box-shadow:0 2px 10px rgba(0,0,0,.2); }
+.hdr #ttl { flex:1; font-size:18px; font-weight:700; }
+.hdr button { background:rgba(255,255,255,.2); color:#fff; border:0; border-radius:10px; font-size:18px; padding:6px 12px; }
+.wrap { max-width:980px; margin:0 auto; padding:12px; }
+.search { width:100%; padding:12px 14px; font-size:16px; border:2px solid #dbe3ee; border-radius:14px; background:#fff; margin-bottom:10px; }
+.search.big { font-size:18px; padding:16px; border-color:#c7d2fe; box-shadow:0 4px 14px rgba(99,102,241,.15); }
+.bigbtns { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:6px 0 14px; }
+.bb { border:0; border-radius:18px; padding:16px 6px; color:#fff; font-size:30px; display:flex; flex-direction:column; align-items:center; gap:6px; box-shadow:0 6px 16px rgba(0,0,0,.18); }
+.bb span { font-size:13px; font-weight:700; text-align:center; }
+.c1 { background:linear-gradient(135deg,#2563eb,#38bdf8); } .c2 { background:linear-gradient(135deg,#7c3aed,#c084fc); } .c3 { background:linear-gradient(135deg,#16a34a,#4ade80); }
+.h { margin:16px 2px 8px; font-size:15px; color:#334155; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.tile { background:#fff; border-radius:16px; padding:14px 12px; text-align:center; box-shadow:0 2px 8px rgba(15,23,42,.08); border-top:5px solid #94a3b8; }
+.tile .ti { font-size:26px; } .tile .tn { font-size:30px; font-weight:800; } .tile .tl { font-size:13px; color:#334155; } .tile .ts { font-size:12px; color:var(--red); font-weight:700; margin-top:2px; }
+.tile.bad { border-color:var(--red); background:#fff1f2; } .tile.warn { border-color:var(--amber); background:#fffbeb; } .tile.ok { border-color:var(--green); } .tile.info { border-color:var(--blue); }
+.seg { display:flex; background:#dbe3ee; border-radius:14px; padding:4px; margin-bottom:10px; }
+.seg button { flex:1; border:0; background:none; padding:10px; font-size:15px; font-weight:700; border-radius:11px; color:#334155; }
+.seg button.on { background:#fff; color:var(--blue); box-shadow:0 2px 6px rgba(0,0,0,.12); }
+.chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 10px; }
+.chip { flex:none; border:2px solid #dbe3ee; background:#fff; border-radius:20px; padding:7px 13px; font-size:14px; color:#334155; }
+.chip.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
+.tools { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.count { font-size:13px; color:var(--mut); margin:0 2px 6px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:10px; }
+.card { background:#fff; border-radius:16px; padding:12px 14px; box-shadow:0 2px 8px rgba(15,23,42,.08); border-left:6px solid #cbd5e1; margin-bottom:0; }
+.card.bad { border-left-color:var(--red); } .card.warn { border-left-color:var(--amber); } .card.ok { border-left-color:var(--green); }
+.top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.plate { font-size:22px; font-weight:800; letter-spacing:.5px; } .plate.sm { font-size:17px; } .plate.big { font-size:34px; }
+.sub { font-size:13px; color:var(--mut); text-align:right; }
+.line { margin:6px 0; font-size:15px; } .line.pr { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.badges { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.b { display:inline-block; padding:4px 10px; border-radius:12px; font-size:12.5px; font-weight:700; background:#e2e8f0; color:#334155; }
+.b.ok { background:#dcfce7; color:#166534; } .b.warn { background:#fef3c7; color:#92400e; } .b.bad { background:#fee2e2; color:#991b1b; } .b.info { background:#dbeafe; color:#1e40af; } .b.purple { background:#ede9fe; color:#5b21b6; }
+.call { display:inline-block; background:#dcfce7; color:#166534; text-decoration:none; padding:4px 10px; border-radius:12px; font-weight:700; font-size:14px; }
+.acts { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+.kv { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:6px; font-size:14px; } .kv i { color:var(--mut); font-style:normal; font-size:12px; }
+.empty { text-align:center; color:var(--mut); padding:30px 10px; }
+.btn { padding:10px 14px; background:var(--green); color:#fff; border:0; border-radius:12px; font-size:15px; font-weight:700; }
+.btn.blue { background:var(--blue); } .btn.red { background:var(--red); } .btn.small { padding:7px 11px; font-size:13.5px; }
+.hero { background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; border-radius:18px; padding:16px; margin-bottom:12px; }
+.hero .b { background:rgba(255,255,255,.2); color:#fff; }
+.sec { background:#fff; border-radius:16px; padding:12px 14px; margin-bottom:12px; box-shadow:0 2px 8px rgba(15,23,42,.08); }
+.sec h4 { margin:0 0 6px; font-size:16px; } .sec .card { box-shadow:none; border:1px solid #e2e8f0; border-left-width:6px; margin-top:8px; }
+.doc { display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px solid #f1f5f9; font-size:15px; }
+.cash { background:linear-gradient(135deg,#15803d,#22c55e); color:#fff; border-radius:20px; padding:18px; text-align:center; margin-bottom:12px; box-shadow:0 6px 16px rgba(22,163,74,.3); }
+.cash .cl { font-size:14px; opacity:.9; } .cash .cn { font-size:40px; font-weight:800; } .cash .cs { font-size:13px; opacity:.9; }
+.g { color:var(--green); } .r { color:var(--red); }
+.nav { position:fixed; bottom:0; left:0; right:0; display:flex; background:#fff; border-top:1px solid #e2e8f0; box-shadow:0 -4px 14px rgba(0,0,0,.08); z-index:6; }
+.nav button { flex:1; border:0; background:none; padding:8px 2px 10px; font-size:11.5px; color:#64748b; display:flex; flex-direction:column; align-items:center; gap:2px; font-weight:600; }
+.nav button span { font-size:22px; } .nav button.on { color:var(--purple); } .nav button.on span { transform:scale(1.15); }
+.modal { position:fixed; inset:0; background:rgba(15,23,42,.55); display:flex; align-items:flex-end; justify-content:center; z-index:10; }
+.sheet { background:#fff; width:100%; max-width:560px; max-height:90vh; overflow-y:auto; border-radius:22px 22px 0 0; padding:16px; }
+.sheet h3 { margin:0 0 6px; } .sheet label { display:block; margin-top:10px; font-size:13px; color:#475569; font-weight:600; }
+.sheet input, .sheet select { width:100%; padding:11px; font-size:16px; border:2px solid #dbe3ee; border-radius:12px; background:#fff; }
+.sheet details { margin-top:12px; } .sheet summary { color:var(--blue); font-weight:700; padding:6px 0; }
+.row { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+.scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:14px; } th, td { padding:7px; border-bottom:1px solid #e2e8f0; text-align:left; white-space:nowrap; } th { background:#f1f5f9; }
+tr.warn td { background:#fef3c7; } tr.bad td { background:#fee2e2; } tr.ok td { background:#dcfce7; }
+.loader { position:fixed; inset:0; background:rgba(255,255,255,.92); z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.loader .truck { animation:bob .35s ease-in-out infinite alternate; }
+.loader .lane { width:240px; height:4px; margin-top:-2px; background:repeating-linear-gradient(90deg,#777 0 20px,transparent 20px 40px); animation:lane .5s linear infinite; }
+.loader .wheel { transform-box:fill-box; transform-origin:center; animation:spin .5s linear infinite; }
+.loader #loaderMsg { margin-top:14px; font-size:16px; color:#1e3a8a; }
+@keyframes spin { to { transform:rotate(360deg); } } @keyframes lane { to { background-position:-40px 0; } } @keyframes bob { from { transform:translateY(0); } to { transform:translateY(-3px); } }
 </style>
 </head>
 <body>
-<nav id="nav"></nav>
-<div class="wrap">
-  <div class="summary" id="summary"></div>
-  <div id="sections"></div>
-</div>
-<div id="modal" class="modal hidden"><div class="card" id="modalCard"></div></div>
+<div class="hdr"><button id="back" class="hidden" onclick="history.back()">←</button><span id="ttl">Vehicle Coordinator</span><button onclick="reload()">↻</button></div>
+<div id="app" class="wrap"></div>
+<nav class="nav"><button data-t="home"><span>🏠</span>Home</button><button data-t="vehicles"><span>🚗</span>Vehicles</button><button data-t="lpo"><span>📄</span>LPO</button><button data-t="petty"><span>💰</span>Petty Cash</button><button data-t="more"><span>⋯</span>More</button></nav>
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeForm()"><div class="sheet" id="modalCard"></div></div>
 <div id="loader" class="loader hidden"><svg class="truck" width="140" height="70" viewBox="0 0 120 60"><rect x="5" y="20" width="50" height="20" fill="#2e5c99"/><polygon points="55,40 55,20 80,20 94,32 110,32 110,40" fill="#1f7a4d"/><polygon points="60,24 78,24 87,32 60,32" fill="#cfe8ff"/><g class="wheel"><circle cx="28" cy="44" r="10" fill="#222"/><circle cx="28" cy="44" r="4" fill="#ccc"/><line x1="28" y1="36" x2="28" y2="52" stroke="#ccc" stroke-width="2"/><line x1="20" y1="44" x2="36" y2="44" stroke="#ccc" stroke-width="2"/></g><g class="wheel"><circle cx="88" cy="44" r="10" fill="#222"/><circle cx="88" cy="44" r="4" fill="#ccc"/><line x1="88" y1="36" x2="88" y2="52" stroke="#ccc" stroke-width="2"/><line x1="80" y1="44" x2="96" y2="44" stroke="#ccc" stroke-width="2"/></g></svg><div class="lane"></div><div id="loaderMsg">Loading...</div></div>
-
 <input type="file" id="importFile" accept=".xlsx,.xls,.csv" class="hidden" onchange="doImport(this)">
 <script>
-const API = 'https://script.google.com/macros/s/AKfycbz4dEL15OkdaSGdbxGpGX4_MJYrEPPpO-hha_yCFMnQRTeg2TSwKETU7IOWviNW-EIxHg/exec';
+const API = 'https://script.google.com/macros/s/AKfycbyCiLonuS_nd8hqrlFjNxUBECtA-UqaUYUnpN8MQ_81puZYyXuoQqH9nk60xN_-PKjArQ/exec';
 const DAY = 86400000;
 
 const SECTIONS = {
@@ -81,7 +108,7 @@ const FIELDS = {
   Assignments: ['Vehicle Number','Driver Name','Project','Site','Duty From','Duty To','Assigned From','Assigned Until'],
   Vehicles: ['Vehicle Number','Make','Model','Model Year','Vehicle Type','Ownership','Rental Company','Rental LPO','Rent per Month','Cost Group','Status','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','Next Service KM','Remarks'],
   Drivers: ['Driver Name','Driver Phone','License Expiry','Driver ID Expiry','Remarks'],
-  GarageRepairs: ['Vehicle Number','Garage','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','Invoice Number','GRN Number','Remarks'],
+  GarageRepairs: ['Vehicle Number','Garage','Started On','Quotations Received','CS Created','CS Approved','LPO Number','LPO Ready','Invoice Received','Invoice Number','GRN Number','Remarks'],
   RentalLPO: ['LPO Number','Type','Company','Start Date','End Date','Renewal Status','Invoice Number','GRN Number','Remarks'],
   Suppliers: ['Supplier Name','Category','Status'],
   Renewals: ['Vehicle Number','Document','Renewed On','Cost','New Expiry','Paid From','Reference','Remarks'],
@@ -110,7 +137,7 @@ const OPTIONS = {
   'Fuel.Source': ['WOQOD Chip','Petty Cash','Other']
 };
 const YESNO = ['Quotations Received','CS Created','CS Approved','LPO Ready','Invoice Received','Bill Received','Email Sent'];
-const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date','Date From','Date To','Assigned From','Assigned Until','Renewed On','New Expiry'];
+const DATEF = ['Start Date','End Date','Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date','License Expiry','Driver ID Expiry','Date','Date From','Date To','Assigned From','Assigned Until','Renewed On','New Expiry','Started On'];
 const DATE_WARN = {
   Assignments: ['Istimara Expiry'],
   Vehicles: ['Registration Expiry','Insurance Expiry','Istimara Expiry','Next Service Date'],
@@ -124,10 +151,8 @@ let pass = localStorage.getItem('vc_pass') || '';
 
 function showLoader(msg) { document.getElementById('loaderMsg').textContent = msg || 'Loading...'; document.getElementById('loader').classList.remove('hidden'); }
 function hideLoader() { document.getElementById('loader').classList.add('hidden'); }
-
 function n(v) { return parseFloat(String(v || '0').replace(/,/g, '')) || 0; }
 function yes(v) { return String(v || '').toLowerCase() === 'yes'; }
-
 function dateStatus(v) {
   if (!v) return '';
   const d = new Date(v); if (isNaN(d)) return '';
@@ -136,7 +161,6 @@ function dateStatus(v) {
   if (diff <= 30 * DAY) return 'warn';
   return '';
 }
-
 function rowStatus(tab, r) {
   let worst = '';
   (DATE_WARN[tab] || []).forEach(c => {
@@ -146,7 +170,6 @@ function rowStatus(tab, r) {
   });
   return worst;
 }
-
 function garageStage(r) {
   const grn = r['GRN Number'] || yes(r['GRN Booked']);
   const inv = r['Invoice Number'] || yes(r['Invoice Received']);
@@ -158,14 +181,11 @@ function garageStage(r) {
   if (yes(r['Quotations Received'])) return 'Open - CS to create';
   return 'Open - quotations pending';
 }
-
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
-
 function cell(col, v) {
   if (/phone/i.test(col) && v) return '<a href="tel:' + esc(String(v).replace(/[^+0-9]/g, '')) + '">' + esc(v) + '</a>';
   return esc(v);
 }
-
 async function api(payload) {
   if (!pass) {
     pass = prompt('Enter your password to save changes') || '';
@@ -189,64 +209,7 @@ async function api(payload) {
     return false;
   }
 }
-
-async function reload() {
-  showLoader('Loading...');
-  try {
-    const res = await fetch(API);
-    data = await res.json();
-    Object.keys(SECTIONS).forEach(renderSection);
-    summary();
-    refreshRentalFilter();
-  } finally {
-    hideLoader();
-  }
-}
-
-function showSection(t) {
-  Object.keys(SECTIONS).forEach(k => {
-    document.getElementById('box-' + k).classList.toggle('hidden', k !== t);
-    document.getElementById('nav-' + k).classList.toggle('active', k === t);
-  });
-}
-
-function openForm(tab, id, preset) {
-  const rows = data[tab] || [];
-  const r = { ...(id ? rows.find(x => x.ID === id) || {} : {}) };
-  if (tab === 'Assignments' && !id) preset = Object.assign({ 'Assigned From': todayStr() }, preset || {});
-  let h = '<h3>' + (id ? 'Edit' : 'Add') + ' - ' + (SECTIONS[tab] || tab) + '</h3>';
-  FIELDS[tab].forEach(f => {
-    const v = r[f] || (preset && preset[f]) || '';
-    const opts = OPTIONS[tab + '.' + f] || dynOpts(tab, f);
-    if (opts) {
-      h += '<label>' + f + '</label><select data-f="' + f + '"><option></option>' + (v && !opts.includes(v) ? opts.concat([v]) : opts).map(o => '<option' + (v === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select>';
-    } else if (YESNO.includes(f)) {
-      h += '<label>' + f + '</label><select data-f="' + f + '"><option></option><option' + (yes(v) ? ' selected' : '') + '>Yes</option><option' + (String(v).toLowerCase() === 'no' ? ' selected' : '') + '>No</option></select>';
-    } else {
-      h += '<label>' + f + '</label><input data-f="' + f + '" type="' + (DATEF.includes(f) ? 'date' : f === 'Month' ? 'month' : (f === 'Duty From' || f === 'Duty To') ? 'time' : 'text') + '" value="' + esc(v) + '">';
-    }
-  });
-  const dls = [];
-  FIELDS[tab].forEach((f, i) => {
-    if (OPTIONS[tab + '.' + f] || dynOpts(tab, f) || YESNO.includes(f)) return;
-    let attrs = '';
-    const sg = suggestFor(tab, f);
-    if (sg && sg.length) {
-      attrs += ' list="dl' + i + '" autocomplete="off"';
-      dls.push('<datalist id="dl' + i + '">' + sg.map(x => '<option value="' + esc(x) + '"></option>').join('') + '</datalist>');
-    }
-    if (NUMF.includes(f)) attrs += ' inputmode="decimal"';
-    if (/phone/i.test(f)) attrs += ' inputmode="tel"';
-    if (attrs) h = h.replace('data-f="' + f + '"', 'data-f="' + f + '"' + attrs);
-  });
-  h += dls.join('');
-  h += '<div class="row"><button class="btn" onclick="saveForm(\'' + tab + '\',\'' + (id || '') + '\')">Save</button><button class="btn blue" onclick="cancelForm(\'' + tab + '\')">Cancel</button></div>';
-  document.getElementById('modalCard').innerHTML = h;
-  document.getElementById('modal').classList.remove('hidden');
-}
-
 function closeForm() { document.getElementById('modal').classList.add('hidden'); }
-
 async function saveForm(tab, id) {
   const row = {};
   document.querySelectorAll('#modalCard [data-f]').forEach(el => row[el.dataset.f] = el.value);
@@ -282,12 +245,10 @@ async function saveForm(tab, id) {
     if (tab === 'LPOInvoices') openInvoices(lastLpo);
   }
 }
-
 async function removeRow(tab, id) {
   if (!confirm('Delete this row?')) return;
   if (await api({ action: 'delete', tab: tab, id: id })) { await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
 }
-
 function download(key) {
   const rows = shown[key] || [];
   const clean = rows.map(r => { const o = { ...r }; delete o.ID; Object.keys(o).forEach(k => { if (k[0] === '_') delete o[k]; }); return o; });
@@ -295,57 +256,7 @@ function download(key) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean), key);
   XLSX.writeFile(wb, key + '.xlsx');
 }
-
-function renderSection(key) {
-  const box = document.getElementById('box-' + key);
-  if (!box) return;
-  const q = box.querySelector('.q') ? box.querySelector('.q').value.toLowerCase() : '';
-  const f = box.querySelector('.f') ? box.querySelector('.f').value : '';
-
-  if (key === 'Petty') { renderPetty(box, q); return; }
-  if (key === 'History') { renderHistory(box); return; }
-  if (key === 'Assignments' || key === 'Vehicles' || key === 'Drivers') { renderPeople(key, box, q, f); return; }
-  if (key === 'RentalLPO') { renderLpo(box, q, f); return; }
-
-  let rows = (data[key] || []).slice();
-  if (key === 'GarageRepairs') {
-    rows = rows.map(r => ({ ...r, Stage: garageStage(r) }));
-    if (f === 'Open') rows = rows.filter(r => r.Stage !== 'Closed');
-    if (f === 'Closed') rows = rows.filter(r => r.Stage === 'Closed');
-  }
-  if (key === 'RentalLPO' && f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? rowStatus(key, r) === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
-  if (key === 'Suppliers') {
-    rows = rows.map(r => { const vs = r.Category === 'Rental' ? (data.Vehicles || []).filter(v => same(v['Rental Company'], r['Supplier Name'])) : []; return { ...r, Vehicles: vs.length || '', 'Monthly Rent': vs.length ? vs.reduce((a, v) => a + n(v['Rent per Month']), 0) : '' }; });
-    if (f === 'Active' || f === 'Blocked') rows = rows.filter(r => r.Status === f);
-    else if (f) rows = rows.filter(r => r.Category === f);
-  }
-  if (key === 'Bookings') {
-    rows = rows.map(r => ({ ...r, Status: bookStatus(r) }));
-    if (f) rows = rows.filter(r => r.Status === f);
-  }
-  if (key === 'Equipment') {
-    rows = rows.map(r => ({ ...r, Availability: availability(r) }));
-    if (f) rows = rows.filter(r => f === 'Available' ? r.Availability.startsWith('Available') : r.Availability.startsWith('Booked'));
-  }
-  rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
-  shown[key] = rows;
-
-  const cols = FIELDS[key].concat(key === 'GarageRepairs' ? ['Stage'] : key === 'Bookings' ? ['Status'] : key === 'Equipment' ? ['Availability'] : key === 'Suppliers' ? ['Vehicles','Monthly Rent'] : []);
-  let h = '<table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '<th></th></tr>';
-  rows.forEach(r => {
-    h += '<tr class="' + (rowStatus(key, r) || rowClass(key, r)) + '">' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') +
-      '<td><button class="btn small blue" onclick="openForm(\'' + key + '\',\'' + r.ID + '\')">Edit</button> ' +
-      '<button class="btn small red" onclick="removeRow(\'' + key + '\',\'' + r.ID + '\')">X</button></td></tr>';
-  });
-  h += '</table>';
-  if (key === 'Renewals') h += '<p><b>Total cost: ' + rows.reduce((a, r) => a + n(r['Cost']), 0).toFixed(2) + '</b></p>';
-  if (key === 'Fuel') h += '<p><b>Total litres: ' + rows.reduce((a, r) => a + n(r['Litres']), 0).toFixed(2) + ' | Total amount: ' + rows.reduce((a, r) => a + n(r['Amount']), 0).toFixed(2) + '</b></p>';
-  box.querySelector('.scroll').innerHTML = h;
-}
-
-
 function pickImport(tab) { const i = document.getElementById('importFile'); i.dataset.tab = tab; i.click(); }
-
 async function doImport(input) {
   const file = input.files[0]; const tab = input.dataset.tab; input.value = '';
   if (!file) return;
@@ -372,13 +283,10 @@ async function doImport(input) {
     await reload();
   } catch (e) { hideLoader(); alert('Could not read the file. Use .xlsx or .csv with the correct headings.'); }
 }
-
 const NUMF = ['Amount', 'Cost', 'Litres', 'Amount Given', 'Bill Amount', 'Next Service KM', 'Rent per Month'];
-
 function uniq(arr) { return Array.from(new Set(arr.filter(Boolean).map(x => String(x).trim()))).sort(); }
 function colVals(tab, c) { return (data[tab] || []).map(r => r[c]); }
 function vehicleNumbers() { return uniq(colVals('Vehicles', 'Vehicle Number').concat(colVals('Assignments', 'Vehicle Number'), colVals('GarageRepairs', 'Vehicle Number'))); }
-
 function suggestFor(tab, f) {
   if (tab === 'PettyIssued' && f === 'Vehicle or Project') return uniq(vehicleNumbers().concat(colVals('Assignments', 'Project')));
   if (f === 'Vehicle Number') return vehicleNumbers();
@@ -396,9 +304,6 @@ function suggestFor(tab, f) {
   if (tab === 'PettyIssued' && f === 'Purpose') return uniq(['Petrol', 'Diesel', 'Parking', 'Tyre', 'Oil', 'Spare parts'].concat(colVals('PettyIssued', 'Purpose')));
   return null;
 }
-
-
-
 function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function same(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
 function byKey(tab, col) { const m = {}; (data[tab] || []).forEach(r => { m[String(r[col]).trim().toLowerCase()] = r; }); return m; }
@@ -410,88 +315,13 @@ function assignStatus(a) {
 }
 function activeAssignment(num) { return (data.Assignments || []).find(a => assignStatus(a) === 'Active' && same(a['Vehicle Number'], num)); }
 function driverAssignment(name) { return (data.Assignments || []).find(a => assignStatus(a) === 'Active' && same(a['Driver Name'], name)); }
-
-function filterOptions(key) {
-  const names = Array.from(new Set((data.Vehicles || []).filter(c => c.Ownership === 'Rental' && c['Rental Company']).map(c => c['Rental Company']))).sort();
-  const rent = names.map(x => '<option>Rental - ' + esc(x) + '</option>').join('');
-  const base = '<option value="">All</option>';
-  const groups = Array.from(new Set((data.Vehicles || []).map(v => v['Cost Group']).filter(Boolean))).sort().map(x => '<option>Group - ' + esc(x) + '</option>').join('');
-  if (key === 'Assignments') return base + '<option>Own</option><option>Rental</option>' + rent + '<option value="Past">Past assignments</option>';
-  if (key === 'Vehicles') return base + '<option>Running</option><option>In Garage</option><option>Spare</option><option>Own</option><option>Rental</option>' + rent + groups + '<option>Unassigned</option>';
-  if (key === 'Suppliers') return base + '<option>Rental</option><option>Garage</option><option>Tyre</option><option>Fuel</option><option>Insurance</option><option>Battery</option><option>Active</option><option>Blocked</option>';
-  if (key === 'Drivers') return base + '<option>Assigned</option><option>Unassigned</option>';
-  if (key === 'GarageRepairs') return base + '<option>Open</option><option>Closed</option>';
-  if (key === 'RentalLPO') return base + '<option>Rental</option><option>Repair</option><option>Oil Service</option><option>Other</option><option>Open</option><option>Closed</option><option value="warn">Expiring soon</option><option value="bad">Expired</option>';
-  if (key === 'Bookings') return base + '<option>Upcoming</option><option>Active</option><option>Completed</option>';
-  if (key === 'Equipment') return base + '<option>Available</option><option>Booked</option>';
-  return null;
-}
-
-function refreshRentalFilter() {
-  ['Assignments', 'Vehicles'].forEach(k => {
-    const sel = document.querySelector('#box-' + k + ' .f');
-    if (!sel) return;
-    const keep = sel.value;
-    sel.innerHTML = filterOptions(k);
-    sel.value = keep;
-  });
-}
-
-function renderPeople(key, box, q, f) {
-  const vm = byKey('Vehicles', 'Vehicle Number'), dm = byKey('Drivers', 'Driver Name');
-  let rows, cols;
-  if (key === 'Assignments') {
-    rows = (data.Assignments || []).map(r => {
-      const v = vm[String(r['Vehicle Number']).trim().toLowerCase()];
-      const d = dm[String(r['Driver Name']).trim().toLowerCase()] || {};
-      return { ...r, 'Vehicle Type': v ? v['Vehicle Type'] : '', Status: v ? v.Status : '', Ownership: ownerText(v), 'Istimara Expiry': v ? v['Istimara Expiry'] : '', 'Driver Phone': d['Driver Phone'] || '' };
-    });
-    rows = f === 'Past' ? rows.filter(r => assignStatus(r) === 'Past') : rows.filter(r => assignStatus(r) !== 'Past');
-    if (f === 'Own' || f === 'Rental') rows = rows.filter(r => r.Ownership.startsWith(f));
-    else if (f.startsWith('Rental - ')) rows = rows.filter(r => r.Ownership === f);
-    cols = ['Vehicle Number', 'Vehicle Type', 'Status', 'Ownership', 'Istimara Expiry', 'Driver Name', 'Driver Phone', 'Project', 'Site', 'Duty From', 'Duty To', 'Assigned From'];
-    if (f === 'Past') cols.push('Assigned Until');
-  } else if (key === 'Vehicles') {
-    rows = (data.Vehicles || []).map(r => { const a = activeAssignment(r['Vehicle Number']); return { ...r, 'Current Driver': a ? a['Driver Name'] : '', Project: a ? a.Project : '' }; });
-    if (f === 'Own' || f === 'Rental') rows = rows.filter(r => r.Ownership === f);
-    else if (f.startsWith('Rental - ')) rows = rows.filter(r => r.Ownership === 'Rental' && 'Rental - ' + r['Rental Company'] === f);
-    else if (f.startsWith('Group - ')) rows = rows.filter(r => 'Group - ' + r['Cost Group'] === f);
-    else if (f === 'Unassigned') rows = rows.filter(r => !r['Current Driver']);
-    else if (f) rows = rows.filter(r => r.Status === f);
-    cols = ['Vehicle Number', 'Make', 'Model', 'Vehicle Type', 'Status', 'Ownership', 'Rental Company', 'Rental LPO', 'Rent per Month', 'Cost Group', 'Current Driver', 'Registration Expiry', 'Insurance Expiry', 'Istimara Expiry', 'Next Service Date', 'Next Service KM'];
-  } else {
-    rows = (data.Drivers || []).map(r => { const a = driverAssignment(r['Driver Name']); return { ...r, 'Current Vehicle': a ? a['Vehicle Number'] : '', Project: a ? a.Project : '' }; });
-    if (f === 'Assigned') rows = rows.filter(r => r['Current Vehicle']);
-    if (f === 'Unassigned') rows = rows.filter(r => !r['Current Vehicle']);
-    cols = ['Driver Name', 'Driver Phone', 'Current Vehicle', 'Project', 'License Expiry', 'Driver ID Expiry'];
-  }
-  rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
-  shown[key] = rows;
-  let h = '<table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '<th></th></tr>';
-  rows.forEach(r => {
-    const chg = key === 'Assignments' ? '<button class="btn small" onclick="changeDriver(\'' + r.ID + '\')">Change driver</button> ' : '';
-    h += '<tr class="' + rowStatus(key, r) + '">' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') +
-      '<td>' + chg + '<button class="btn small blue" onclick="openForm(\'' + key + '\',\'' + r.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'' + key + '\',\'' + r.ID + '\')">X</button></td></tr>';
-  });
-  h += '</table>';
-  box.querySelector('.scroll').innerHTML = h;
-}
-
-function changeDriver(id) {
-  const a = (data.Assignments || []).find(x => x.ID === id);
-  if (!a) return;
-  openForm('Assignments', '', { 'Vehicle Number': a['Vehicle Number'], Project: a.Project, Site: a.Site, 'Duty From': a['Duty From'], 'Duty To': a['Duty To'] });
-}
-
 function ownerText(c) {
   if (!c) return '-';
   if (c.Ownership === 'Rental') return 'Rental - ' + (c['Rental Company'] || '');
   if (c.Ownership === 'Own') return 'Own';
   return '-';
 }
-
 function dateOnly(v) { const d = new Date(v); return isNaN(d) ? NaN : d.setHours(0, 0, 0, 0); }
-
 function bookStatus(b) {
   const f = dateOnly(b['Date From']), t = dateOnly(b['Date To']), today = dateOnly(new Date());
   if (isNaN(f) || isNaN(t)) return '';
@@ -499,7 +329,6 @@ function bookStatus(b) {
   if (today > t) return 'Completed';
   return 'Active';
 }
-
 function availability(e) {
   const mine = (data.Bookings || []).filter(b => b['Equipment Number'] === e['Equipment Number']);
   const act = mine.find(b => bookStatus(b) === 'Active');
@@ -507,21 +336,11 @@ function availability(e) {
   const up = mine.filter(b => bookStatus(b) === 'Upcoming').sort((a, b) => dateOnly(a['Date From']) - dateOnly(b['Date From']))[0];
   return up ? 'Available (next: ' + up['Date From'] + ')' : 'Available';
 }
-
-function rowClass(key, r) {
-  if (key === 'Bookings' && r.Status === 'Active') return 'ok';
-  if (key === 'Equipment' && String(r.Availability).startsWith('Booked')) return 'warn';
-  if (key === 'Suppliers' && r.Status === 'Blocked') return 'bad';
-  return '';
-}
-
 function findClash(row, id) {
   return (data.Bookings || []).find(b => b.ID !== id && b['Equipment Number'] === row['Equipment Number'] &&
     dateOnly(b['Date From']) <= dateOnly(row['Date To']) && dateOnly(row['Date From']) <= dateOnly(b['Date To']));
 }
-
 function supplierNames(cat) { return (data.Suppliers || []).filter(s => s.Status !== 'Blocked' && (!cat || s.Category === cat)).map(s => s['Supplier Name']).filter(Boolean).sort(); }
-
 function dynOpts(tab, f) {
   if (tab === 'Bookings' && f === 'Equipment Number') return (data.Equipment || []).map(e => e['Equipment Number']);
   let sn = null;
@@ -530,81 +349,6 @@ function dynOpts(tab, f) {
   if (tab === 'RentalLPO' && f === 'Company') sn = supplierNames('');
   return sn && sn.length ? sn : null;
 }
-
-function renderHistory(box) {
-  const q = box.querySelector('.q').value.trim().toLowerCase();
-  const out = box.querySelector('.scroll');
-  if (!q) { out.innerHTML = '<p>Type a vehicle number to see its full history.</p>'; return; }
-  const nums = new Set();
-  [['Vehicles', 'Vehicle Number'], ['GarageRepairs', 'Vehicle Number'], ['Assignments', 'Vehicle Number'], ['Incidents', 'Vehicle Number'], ['Equipment', 'Equipment Number']]
-    .forEach(p => (data[p[0]] || []).forEach(r => { if (r[p[1]]) nums.add(r[p[1]]); }));
-  const all = Array.from(nums);
-  let hit = all.filter(x => x.toLowerCase() === q);
-  if (!hit.length) hit = all.filter(x => x.toLowerCase().includes(q));
-  if (!hit.length) { out.innerHTML = '<p>No vehicle found.</p>'; return; }
-  if (hit.length > 1) {
-    out.innerHTML = '<p>Select one:</p>' + hit.map(x => '<button class="btn small blue" style="margin:3px" onclick="pickHistory(decodeURIComponent(\'' + encodeURIComponent(x) + '\'))">' + esc(x) + '</button>').join('');
-    return;
-  }
-  out.innerHTML = historyHtml(hit[0]);
-}
-
-function pickHistory(num) {
-  const box = document.getElementById('box-History');
-  box.querySelector('.q').value = num;
-  renderHistory(box);
-}
-
-function historyHtml(num) {
-  const low = num.toLowerCase();
-  const eq = v => String(v || '').trim().toLowerCase() === low;
-  const sets = [];
-  const tbl = (title, cols, rows) => (sets.push([title, cols, rows]), '<h3>' + title + ' (' + rows.length + ')</h3>' + (rows.length ?
-    '<div class="scroll"><table><tr>' + cols.map(c => '<th>' + c + '</th>').join('') + '</tr>' +
-    rows.map(r => '<tr>' + cols.map(c => '<td>' + cell(c, r[c]) + '</td>').join('') + '</tr>').join('') + '</table></div>' : '<p>None</p>'));
-  const dm = byKey('Drivers', 'Driver Name');
-  const vrow = (data.Vehicles || []).find(r => eq(r['Vehicle Number']));
-  const veh = vrow ? [{ ...vrow, Ownership: ownerText(vrow) }] : [];
-  const asg = (data.Assignments || []).filter(r => eq(r['Vehicle Number'])).map(r => ({ ...r, 'Driver Phone': (dm[String(r['Driver Name']).trim().toLowerCase()] || {})['Driver Phone'] || '' })).sort((a, b) => dateOnly(b['Assigned From']) - dateOnly(a['Assigned From']));
-  const rep = (data.GarageRepairs || []).filter(r => eq(r['Vehicle Number'])).map(r => ({ ...r, Stage: garageStage(r) }));
-  const inc = (data.Incidents || []).filter(r => eq(r['Vehicle Number']));
-  const lpo = lpoRows().filter(r => String(r.Vehicles || '').toLowerCase().split(/[,\s]+/).includes(low));
-  const petty = (data.PettyIssued || []).filter(r => eq(r['Vehicle or Project']));
-  const equip = (data.Equipment || []).filter(r => eq(r['Equipment Number']));
-  const book = (data.Bookings || []).filter(r => eq(r['Equipment Number'])).map(r => ({ ...r, Status: bookStatus(r) }));
-  const fuelRows = (data.Fuel || []).filter(r => eq(r['Vehicle Number']));
-  const renRows = (data.Renewals || []).filter(r => eq(r['Vehicle Number']));
-  const fuelCost = fuelRows.reduce((a, r) => a + n(r['Amount']), 0);
-  const renCost = renRows.reduce((a, r) => a + n(r['Cost']), 0);
-  const open = rep.filter(r => r.Stage !== 'Closed').length;
-  let h = '<div class="summary"><div class="pill big">' + esc(num) + '</div><div class="pill">Ownership: ' + esc(ownerText(vrow)) + '</div><div class="pill">Repairs: ' + rep.length + ' (open ' + open + ')</div><div class="pill">Drivers so far: ' + new Set(asg.map(r => r['Driver Name'])).size + '</div><div class="pill">Incidents: ' + inc.length + '</div><div class="pill">Renewal cost: ' + renCost.toFixed(2) + '</div><div class="pill">Fuel cost: ' + fuelCost.toFixed(2) + '</div></div>';
-  if (equip.length) h += tbl('Equipment details', ['Equipment Type', 'Equipment Number', 'Make or Model', 'Remarks'], equip);
-  h += tbl('Vehicle details', ['Vehicle Type', 'Status', 'Ownership', 'Registration Expiry', 'Insurance Expiry', 'Istimara Expiry', 'Next Service Date', 'Next Service KM'], veh);
-  h += tbl('Drivers (latest first)', ['Driver Name', 'Driver Phone', 'Project', 'Site', 'Duty From', 'Duty To', 'Assigned From', 'Assigned Until'], asg);
-  h += tbl('Repairs', ['Garage', 'LPO Number', 'Invoice Number', 'GRN Number', 'Stage', 'Remarks'], rep);
-  h += tbl('LPOs', ['LPO Number', 'Type', 'Company', 'Invoices', 'GRN', 'Status'], lpo);
-  h += tbl('Incidents and fines', ['Date', 'Driver Name', 'Type', 'Amount', 'Details', 'Status'], inc);
-  h += tbl('Fuel', ['Month', 'Fuel Type', 'Litres', 'Amount', 'Source', 'Bill Reference'], fuelRows);
-  h += tbl('Renewals', ['Document', 'Renewed On', 'Cost', 'New Expiry', 'Paid From', 'Reference'], renRows);
-  h += tbl('Petty cash given for this vehicle', ['Date', 'Driver', 'Amount Given', 'Purpose', 'Bill Amount'], petty);
-  if (book.length) h += tbl('Bookings', ['Project', 'Booked By', 'Date From', 'Date To', 'Status'], book);
-  histSets = sets; histNum = num;
-  return h;
-}
-
-let histSets = [], histNum = '';
-
-function downloadHistory() {
-  if (!histSets.length) { alert('Search a vehicle first'); return; }
-  const wb = XLSX.utils.book_new();
-  histSets.forEach(x => {
-    if (!x[2].length) return;
-    const rows = x[2].map(r => { const o = {}; x[1].forEach(c => o[c] = r[c] == null ? '' : r[c]); return o; });
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), x[0].replace(/[^A-Za-z0-9 ]/g, '').substring(0, 31));
-  });
-  XLSX.writeFile(wb, 'History-' + histNum + '.xlsx');
-}
-
 function downloadPetty() {
   const clean = rows => (rows || []).map(r => { const o = { ...r }; delete o.ID; return o; });
   const t = pettyTotals();
@@ -614,14 +358,12 @@ function downloadPetty() {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(clean(shown.PettyIssued)), 'Given to drivers');
   XLSX.writeFile(wb, 'PettyCash.xlsx');
 }
-
 function downloadInvoices() {
   const rows = (data.LPOInvoices || []).filter(i => i['LPO Number'] === lastLpo).map(i => { const o = { ...i }; delete o.ID; return o; });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Invoices');
   XLSX.writeFile(wb, 'Invoices-' + lastLpo + '.xlsx');
 }
-
 async function syncExpiry(row) {
   const m = { 'Istimara': ['Vehicles', 'Istimara Expiry'], 'Insurance': ['Vehicles', 'Insurance Expiry'], 'Registration': ['Vehicles', 'Registration Expiry'], 'Driver License': ['Drivers', 'License Expiry'], 'Driver ID': ['Drivers', 'Driver ID Expiry'] }[row['Document']];
   if (!m || !row['New Expiry']) return;
@@ -632,12 +374,10 @@ async function syncExpiry(row) {
   const upd = {}; upd[m[1]] = row['New Expiry'];
   await api({ action: 'update', tab: m[0], id: target.ID, row: upd });
 }
-
 function lpoVehicles(lpo) {
   const key = String(lpo).trim();
   return (data.Vehicles || []).filter(v => String(v['Rental LPO'] || '').split(/[\/,;]+/).map(x => x.trim()).includes(key));
 }
-
 function lpoRows() {
   const out = [];
   const invs = data.LPOInvoices || [];
@@ -669,30 +409,6 @@ function lpoRows() {
   });
   return out;
 }
-
-function renderLpo(box, q, f) {
-  let rows = lpoRows();
-  if (f) rows = rows.filter(r => (f === 'warn' || f === 'bad') ? r._warn === f : (f === 'Open' || f === 'Closed') ? r.Status === f : r.Type === f);
-  rows = rows.filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
-  shown.RentalLPO = rows;
-  const cols = ['LPO Number', 'Type', 'Company', 'Vehicle Count', 'Monthly Rent', 'Valid Till', 'Renewal', 'Invoices', 'GRN', 'Status'];
-  const label = { 'Vehicle Count': 'Vehicles' };
-  let h = '<table><tr>' + cols.map(c => '<th>' + (label[c] || c) + '</th>').join('') + '<th></th></tr>';
-  rows.forEach(r => {
-    let btn;
-    if (r._src === 'repair') {
-      btn = '<button class="btn small blue" onclick="openForm(\'GarageRepairs\',\'' + r.ID + '\')">Repair</button>';
-    } else {
-      const enc = encodeURIComponent(r['LPO Number']);
-      btn = (r.Type === 'Rental' ? '<button class="btn small" onclick="openLpoVehicles(decodeURIComponent(\'' + enc + '\'))">Vehicles</button> <button class="btn small" onclick="openInvoices(decodeURIComponent(\'' + enc + '\'))">Invoices</button> ' : '') +
-        '<button class="btn small blue" onclick="openForm(\'RentalLPO\',\'' + r.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'RentalLPO\',\'' + r.ID + '\')">X</button>';
-    }
-    h += '<tr class="' + r._warn + '">' + cols.map(c => '<td>' + esc(r[c]) + '</td>').join('') + '<td>' + btn + '</td></tr>';
-  });
-  h += '</table>';
-  box.querySelector('.scroll').innerHTML = h;
-}
-
 function openLpoVehicles(lpo) {
   const vs = lpoVehicles(lpo);
   const total = vs.reduce((a, v) => a + n(v['Rent per Month']), 0);
@@ -702,7 +418,6 @@ function openLpoVehicles(lpo) {
   document.getElementById('modalCard').innerHTML = h;
   document.getElementById('modal').classList.remove('hidden');
 }
-
 function openInvoices(lpo) {
   lastLpo = lpo;
   const mine = (data.LPOInvoices || []).filter(i => i['LPO Number'] === lpo);
@@ -716,9 +431,7 @@ function openInvoices(lpo) {
   document.getElementById('modalCard').innerHTML = h;
   document.getElementById('modal').classList.remove('hidden');
 }
-
 let lastLpo = '';
-
 function expMonths(r) {
   const a = new Date(r['Start Date']), b = new Date(r['End Date']);
   if (isNaN(a) || isNaN(b)) return 0;
@@ -726,12 +439,7 @@ function expMonths(r) {
   if (b.getDate() >= a.getDate()) m++;
   return Math.max(m, 0);
 }
-
-
-
-
 function cancelForm(tab) { closeForm(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
-
 function pettyTotals() {
   const iss = data.PettyIssued || [];
   const rec = (data.PettyReceived || []).reduce((a, r) => a + n(r['Amount']), 0);
@@ -742,83 +450,397 @@ function pettyTotals() {
   return { rec: rec, giv: giv, pending: pending, cashInHand: rec - giv + returned };
 }
 
-function renderPetty(box, q) {
-  const t = pettyTotals();
-  const rec = (data.PettyReceived || []).filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
-  const iss = (data.PettyIssued || []).filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
-  shown.PettyReceived = rec;
-  shown.PettyIssued = iss;
-
-  let h = '<div class="summary">' +
-    '<div class="pill big">Cash in hand: ' + t.cashInHand.toFixed(2) + '</div>' +
-    '<div class="pill">Total received from accounts: ' + t.rec.toFixed(2) + '</div>' +
-    '<div class="pill">Total given to drivers: ' + t.giv.toFixed(2) + '</div>' +
-    '<div class="pill warn">Given but bill pending: ' + t.pending.toFixed(2) + '</div>' +
-    '</div>';
-
-  h += '<h3>Received from accounts <button class="btn small" onclick="openForm(\'PettyReceived\')">+ Add</button> <button class="btn small blue" onclick="download(\'PettyReceived\')">Excel</button></h3>';
-  h += '<table><tr><th>Date</th><th>Amount</th><th>Note</th><th></th></tr>';
-  rec.forEach(r => {
-    h += '<tr><td>' + esc(r['Date']) + '</td><td>' + esc(r['Amount']) + '</td><td>' + esc(r['Note']) + '</td>' +
-      '<td><button class="btn small blue" onclick="openForm(\'PettyReceived\',\'' + r.ID + '\')">Edit</button> <button class="btn small red" onclick="removeRow(\'PettyReceived\',\'' + r.ID + '\')">X</button></td></tr>';
-  });
-  h += '</table>';
-
-  h += '<h3>Given to drivers <button class="btn small" onclick="openForm(\'PettyIssued\')">+ Give cash</button> <button class="btn small blue" onclick="download(\'PettyIssued\')">Excel</button></h3>';
-  h += '<div class="scroll"><table><tr><th>Date</th><th>Driver</th><th>Given</th><th>Purpose</th><th>Vehicle or Project</th><th>Invoice No</th><th>Bill Type</th><th>Bill Amount</th><th>Bill</th><th></th></tr>';
-  iss.forEach(r => {
-    const got = yes(r['Bill Received']);
-    h += '<tr class="' + (got ? '' : 'warn') + '"><td>' + esc(r['Date']) + '</td><td>' + esc(r['Driver']) + '</td><td>' + esc(r['Amount Given']) + '</td><td>' + esc(r['Purpose']) + '</td><td>' + esc(r['Vehicle or Project']) + '</td><td>' + esc(r['Invoice Number']) + '</td><td>' + esc(r['Bill Type']) + '</td><td>' + esc(r['Bill Amount']) + '</td><td>' + (got ? 'Received' : 'Pending') + '</td>' +
-      '<td><button class="btn small blue" onclick="openForm(\'PettyIssued\',\'' + r.ID + '\')">Add bill</button> <button class="btn small red" onclick="removeRow(\'PettyIssued\',\'' + r.ID + '\')">X</button></td></tr>';
-  });
-  h += '</table></div>';
-  box.querySelector('.scroll').innerHTML = h;
+async function reload() {
+  showLoader('Loading...');
+  try { const res = await fetch(API); data = await res.json(); render(); }
+  finally { hideLoader(); }
 }
 
-function summary() {
-  const cnt = (tab, s) => (data[tab] || []).filter(r => rowStatus(tab, r) === s).length;
+/* ================= NEW UI ================= */
+const ui = { q: {}, chip: {}, seg: 'veh' };
+let cur = null, curVeh = '', lastHash = null;
+const TITLES = { Vehicles: 'vehicle', Drivers: 'driver', Assignments: 'driver assignment', GarageRepairs: 'repair', RentalLPO: 'LPO', Suppliers: 'supplier', Equipment: 'equipment', Bookings: 'booking', Renewals: 'renewal', Fuel: 'fuel entry', Incidents: 'incident', PettyReceived: 'cash received', PettyIssued: 'cash given', LPOInvoices: 'invoice' };
+const BASIC = {
+  Vehicles: ['Vehicle Number', 'Vehicle Type', 'Ownership', 'Rental Company', 'Cost Group'],
+  GarageRepairs: ['Vehicle Number', 'Garage', 'Started On', 'Remarks'],
+  Assignments: ['Vehicle Number', 'Driver Name', 'Project', 'Site', 'Duty From', 'Duty To', 'Assigned From'],
+  Drivers: ['Driver Name', 'Driver Phone', 'License Expiry', 'Driver ID Expiry'],
+  RentalLPO: ['LPO Number', 'Type', 'Company', 'End Date', 'Renewal Status']
+};
+const LISTCFG = {
+  Suppliers: { icon: '🏭', label: 'Suppliers', title: 'Supplier Name', sub: ['Category', 'Vehicles', 'Monthly Rent'],
+    derive: r => { const vs = r.Category === 'Rental' ? (data.Vehicles || []).filter(v => same(v['Rental Company'], r['Supplier Name'])) : []; return { ...r, Vehicles: vs.length || '', 'Monthly Rent': vs.length ? vs.reduce((a, v) => a + n(v['Rent per Month']), 0) : '' }; },
+    badge: r => badge(r.Status, r.Status === 'Blocked' ? 'bad' : 'ok'), cls: r => r.Status === 'Blocked' ? 'bad' : '' },
+  Equipment: { icon: '🏗️', label: 'Equipment', title: 'Equipment Number', sub: ['Equipment Type', 'Make or Model'],
+    derive: r => ({ ...r, Availability: availability(r) }), badge: r => badge(r.Availability, r.Availability.startsWith('Booked') ? 'warn' : 'ok'), cls: r => r.Availability.startsWith('Booked') ? 'warn' : '' },
+  Bookings: { icon: '📅', label: 'Bookings', title: 'Equipment Number', sub: ['Project', 'Booked By', 'Date From', 'Date To', 'Email Sent'],
+    derive: r => ({ ...r, Status: bookStatus(r) }), badge: r => badge(r.Status, r.Status === 'Active' ? 'ok' : r.Status === 'Upcoming' ? 'info' : 'grey'), cls: r => r.Status === 'Active' ? 'ok' : '' },
+  Fuel: { icon: '⛽', label: 'Fuel', title: 'Vehicle Number', sub: ['Month', 'Fuel Type', 'Litres', 'Amount', 'Source'] },
+  Renewals: { icon: '🔄', label: 'Renewals', title: 'Vehicle Number', sub: ['Document', 'Renewed On', 'Cost', 'New Expiry', 'Paid From'] },
+  Incidents: { icon: '⚠️', label: 'Incidents & Fines', title: 'Vehicle Number', sub: ['Date', 'Driver Name', 'Type', 'Amount', 'Details'], badge: r => badge(r.Status || '-', r.Status === 'Open' ? 'warn' : 'ok') }
+};
+const STEP = {
+  'Open - quotations pending': ['Quotation / CS', 'grey', '✅ Quotations received'],
+  'Open - CS to create': ['Quotation / CS', 'grey', '✅ CS created'],
+  'Open - waiting approval': ['Approval', 'warn', '✅ Approved'],
+  'Open - waiting LPO': ['LPO pending', 'warn', '🔢 Enter LPO number'],
+  'Open - waiting invoice': ['Invoice pending', 'info', '🧾 Enter invoice number'],
+  'Open - waiting GRN': ['GRN pending', 'purple', '📦 Enter GRN number']
+};
+const LPO_CHIPS = ['All open', 'Quotation / CS', 'Approval', 'LPO pending', 'Invoice pending', 'GRN pending', 'Rental / other LPO', 'Needs renewal', 'Closed'];
+
+const badge = (t, c) => `<span class="b ${c || ''}">${esc(t)}</span>`;
+const enc = s => encodeURIComponent(s);
+const dmap = () => byKey('Drivers', 'Driver Name');
+function daysTo(v) { const d = dateOnly(v); return isNaN(d) ? null : Math.round((d - dateOnly(new Date())) / DAY); }
+function dBadge(label, v, always) {
+  const d = daysTo(v); if (d === null) return '';
+  if (d < 0) return badge(`${label} expired ${-d}d ago`, 'bad');
+  if (d <= 30) return badge(`${label} ${d}d left`, 'warn');
+  return always ? badge(`${label} ${v}`, 'ok') : '';
+}
+function stBadge(v) {
+  const d = daysTo(v); if (d === null) return '';
+  return d < 0 ? badge(`Expired ${-d}d ago`, 'bad') : d <= 30 ? badge(`${d} days left`, 'warn') : badge('OK', 'ok');
+}
+function tel(p) { return p ? `<a class="call" href="tel:${esc(String(p).replace(/[^+0-9]/g, ''))}" onclick="event.stopPropagation()">📞 ${esc(p)}</a>` : ''; }
+function route() { const h = (location.hash || '#home').slice(1); const i = h.indexOf('/'); return { name: i < 0 ? h : h.slice(0, i), arg: i < 0 ? '' : decodeURIComponent(h.slice(i + 1)) }; }
+function go(h) { location.hash = h; }
+function jump(screen, chip, seg) { if (seg) ui.seg = seg; ui.chip[seg === 'drv' ? 'drivers' : screen] = chip; ui.q[screen] = ''; go(screen); }
+function setChip(k, c) { ui.chip[k] = c; render(); }
+function chipsHtml(key, list, counts) {
+  const on = ui.chip[key] || list[0];
+  return `<div class="chips">${list.map(c => `<button class="chip ${c === on ? 'on' : ''}" onclick="setChip('${key}',decodeURIComponent('${enc(c)}'))">${esc(c)}${counts && counts[c] !== undefined ? ' (' + counts[c] + ')' : ''}</button>`).join('')}</div>`;
+}
+const searchBox = (key, big) => `<input class="search ${big ? 'big' : ''}" placeholder="🔍 Search..." value="${esc(ui.q[key] || '')}" oninput="ui.q['${key}']=this.value;refreshList()">`;
+
+/* ---------- render core ---------- */
+function tabOf(name) { return { home: 'home', vehicles: 'vehicles', vehicle: 'vehicles', lpo: 'lpo', petty: 'petty', more: 'more', list: 'more' }[name] || 'home'; }
+function render() {
+  const r = route();
+  const app = document.getElementById('app'); if (!app) return;
+  let scr;
+  if (r.name === 'vehicles') scr = { html: vehiclesScreen, list: ui.seg === 'veh' ? vehicleList : driverList };
+  else if (r.name === 'lpo') scr = { html: lpoScreen, list: lpoList };
+  else if (r.name === 'petty') scr = { html: pettyScreen };
+  else if (r.name === 'more') scr = { html: moreScreen };
+  else if (r.name === 'vehicle') scr = { html: () => vehicleDetail(r.arg) };
+  else if (r.name === 'list' && LISTCFG[r.arg]) scr = { html: () => listScreen(r.arg), list: () => listItems(r.arg) };
+  else scr = { html: homeScreen, list: homeList };
+  cur = scr;
+  app.innerHTML = scr.html();
+  refreshList();
+  const titles = { home: 'Vehicle Coordinator', vehicles: 'Vehicles & Drivers', lpo: 'LPO Follow-up', petty: 'Petty Cash', more: 'More', vehicle: 'Vehicle ' + r.arg };
+  document.getElementById('ttl').textContent = r.name === 'list' && LISTCFG[r.arg] ? LISTCFG[r.arg].icon + ' ' + LISTCFG[r.arg].label : (titles[r.name] || titles.home);
+  document.getElementById('back').classList.toggle('hidden', !(r.name === 'vehicle' || r.name === 'list'));
+  document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.t === tabOf(r.name)));
+  if (lastHash !== location.hash) { window.scrollTo(0, 0); lastHash = location.hash; }
+}
+function refreshList() { const l = document.getElementById('list'); if (l && cur && cur.list) l.innerHTML = cur.list(); }
+
+/* ---------- cards ---------- */
+function vehSearchText(v) {
+  const a = activeAssignment(v['Vehicle Number']);
+  const d = a ? (dmap()[String(a['Driver Name']).trim().toLowerCase()] || {}) : {};
+  return [v['Vehicle Number'], v.Make, v.Model, v['Vehicle Type'], v['Rental Company'], v['Rental LPO'], v['Cost Group'], v.Ownership, a ? a['Driver Name'] : '', d['Driver Phone']].join(' ').toLowerCase();
+}
+function vehCard(v, dm) {
+  const num = v['Vehicle Number'], a = activeAssignment(num);
+  const d = a ? (dm[String(a['Driver Name']).trim().toLowerCase()] || {}) : null;
+  const own = v.Ownership === 'Rental' ? badge('Rental - ' + (v['Rental Company'] || '?'), 'info') : v.Ownership === 'Own' ? badge('Own', 'ok') : '';
+  return `<div class="card ${dateStatus(v['Istimara Expiry'])}" onclick="go('vehicle/${enc(num)}')">
+    <div class="top"><span class="plate">${esc(num)}</span><span class="sub">${esc([v.Make, v.Model, v['Vehicle Type']].filter(Boolean).join(' · '))}</span></div>
+    <div class="line">${a ? `👤 <b>${esc(a['Driver Name'])}</b> ${tel(d['Driver Phone'])}` : badge('No driver', 'warn')}</div>
+    <div class="badges">${own}${v['Cost Group'] ? badge(v['Cost Group'], 'grey') : ''}${dBadge('Istimara', v['Istimara Expiry'], true)}</div></div>`;
+}
+function driverCard(d) {
+  const a = driverAssignment(d['Driver Name']);
+  return `<div class="card" onclick="openDriver(decodeURIComponent('${enc(d['Driver Name'])}'))"><div class="top"><span class="plate sm">👤 ${esc(d['Driver Name'])}</span>${tel(d['Driver Phone'])}</div>
+    <div class="line">${a ? `🚗 <b>${esc(a['Vehicle Number'])}</b> ${esc(a.Project || '')}` : badge('No vehicle', 'warn')}</div>
+    <div class="badges">${dBadge('License', d['License Expiry'])}${dBadge('ID', d['Driver ID Expiry'])}</div></div>`;
+}
+function vBadge(v) {
+  const d = daysTo(v); if (d === null) return '';
+  return d < 0 ? badge(`Expired ${-d}d ago`, 'bad') : d <= 30 ? badge(`Valid ${d} more days`, 'warn') : badge('Valid till ' + v, 'ok');
+}
+function lpoCard(x) {
+  const rental = x.Type === 'Rental', e = enc(x['LPO Number']);
+  return `<div class="card ${x._warn || ''}"><div class="top"><span class="plate sm">📄 ${esc(x['LPO Number'])}</span>${badge(x.Type, 'info')}</div>
+    <div class="line">🏭 ${esc(x.Company || '-')}</div>
+    <div class="badges">${vBadge(x['Valid Till'])}${x.Renewal ? badge('Renewal ' + x.Renewal.toLowerCase(), 'purple') : ''}${badge(x.Status, x.Status === 'Closed' ? 'ok' : 'grey')}</div>
+    ${rental ? `<div class="line">🚗 ${x['Vehicle Count']} vehicles · 💵 ${x['Monthly Rent'] ? Number(x['Monthly Rent']).toLocaleString() : 0} / month</div>` : ''}
+    <div class="line">🧾 Invoices ${esc(x.Invoices)} · 📦 GRN ${esc(x.GRN)}</div>
+    <div class="acts">${rental ? `<button class="btn small" onclick="openLpoVehicles(decodeURIComponent('${e}'))">🚗 Vehicles</button><button class="btn small" onclick="openInvoices(decodeURIComponent('${e}'))">🧾 Invoices</button>` : ''}<button class="btn small blue" onclick="openForm('RentalLPO','${x.ID}')">✏️ Edit</button></div></div>`;
+}
+function daysOpen(r) { return r['Started On'] ? Math.round((dateOnly(new Date()) - dateOnly(r['Started On'])) / DAY) : null; }
+function repairCard(r) {
+  const st = garageStage(r), closed = st === 'Closed', s = STEP[st], days = daysOpen(r);
+  const sev = closed ? '' : days > 21 ? 'bad' : days > 10 ? 'warn' : '';
+  return `<div class="card ${sev}"><div class="top"><span class="plate sm">🔧 ${esc(r['Vehicle Number'])}</span>${closed ? badge('Closed', 'ok') : badge(s[0], s[1])}</div>
+    <div class="line">🏭 ${esc(r.Garage || '-')}${r['LPO Number'] ? ' · LPO ' + esc(r['LPO Number']) : ''}</div>
+    <div class="line">${r['Invoice Number'] ? '🧾 ' + esc(r['Invoice Number']) + ' ' : ''}${r['GRN Number'] ? '📦 GRN ' + esc(r['GRN Number']) : ''} ${esc(r.Remarks || '')}</div>
+    <div class="badges">${!closed && days !== null ? badge(days + ' days open', sev || 'grey') : ''}</div>
+    <div class="acts">${closed ? '' : `<button class="btn small" onclick="advanceRepair('${r.ID}')">${s[2]}</button>`}<button class="btn small blue" onclick="openForm('GarageRepairs','${r.ID}')">✏️ Edit</button></div></div>`;
+}
+function advanceRepair(id) {
+  const r = (data.GarageRepairs || []).find(x => x.ID === id); if (!r) return;
+  const st = garageStage(r), s = STEP[st]; if (!s) return;
+  const yesFlow = { 'Open - quotations pending': { 'Quotations Received': 'Yes' }, 'Open - CS to create': { 'CS Created': 'Yes' }, 'Open - waiting approval': { 'CS Approved': 'Yes' } }[st];
+  if (yesFlow) { if (confirm(s[2].replace('✅ ', '') + '? (' + r['Vehicle Number'] + ')')) stepSave(id, yesFlow); return; }
+  const field = { 'Open - waiting LPO': 'LPO Number', 'Open - waiting invoice': 'Invoice Number', 'Open - waiting GRN': 'GRN Number' }[st];
+  document.getElementById('modalCard').innerHTML = `<h3>${s[2]}</h3><p>${esc(r['Vehicle Number'])} · ${esc(r.Garage || '')}</p><input id="stepVal" data-field="${field}" placeholder="${field}" autocomplete="off"><div class="row"><button class="btn" onclick="stepNumber('${id}')">Save</button><button class="btn blue" onclick="closeForm()">Cancel</button></div>`;
+  document.getElementById('modal').classList.remove('hidden');
+}
+function stepNumber(id) {
+  const el = document.getElementById('stepVal'), v = el.value.trim();
+  if (!v) { alert('Please enter the number'); return; }
+  const upd = {}; upd[el.dataset.field] = v;
+  if (el.dataset.field === 'LPO Number') upd['LPO Ready'] = 'Yes';
+  if (el.dataset.field === 'Invoice Number') upd['Invoice Received'] = 'Yes';
+  closeForm(); stepSave(id, upd);
+}
+async function stepSave(id, row) { if (await api({ action: 'update', tab: 'GarageRepairs', id: id, row: row })) await reload(); }
+
+/* ---------- home ---------- */
+function attention() {
+  const vs = data.Vehicles || [], ds = data.Drivers || [];
+  const ist = vs.filter(v => dateStatus(v['Istimara Expiry'])), istBad = ist.filter(v => dateStatus(v['Istimara Expiry']) === 'bad').length;
+  const lp = lpoRows().filter(x => x._src === 'lpo' && x._warn), lpBad = lp.filter(x => x._warn === 'bad').length;
   const openRep = (data.GarageRepairs || []).filter(r => garageStage(r) !== 'Closed').length;
-  const openLpo = lpoRows().filter(r => r.Status === 'Open').length;
-  const istDue = (data.Vehicles || []).filter(c => dateStatus(c['Istimara Expiry']));
-  const istOwn = istDue.filter(c => c.Ownership !== 'Rental').length;
-  const rc = {};
-  istDue.filter(c => c.Ownership === 'Rental').forEach(c => { const k = c['Rental Company'] || 'Rental'; rc[k] = (rc[k] || 0) + 1; });
-  const istRental = Object.keys(rc).map(k => ', ' + k + ' ' + rc[k]).join('');
-  const free = (data.Vehicles || []).filter(v => !activeAssignment(v['Vehicle Number'])).length;
-  const bookedNow = (data.Equipment || []).filter(e => availability(e).startsWith('Booked')).length;
-  const t = pettyTotals();
-  document.getElementById('summary').innerHTML =
-    '<div class="pill warn">LPO expiring in 30 days: ' + cnt('RentalLPO', 'warn') + '</div>' +
-    '<div class="pill bad">LPO expired: ' + cnt('RentalLPO', 'bad') + '</div>' +
-    '<div class="pill warn">Documents expiring in 30 days: ' + (cnt('Vehicles', 'warn') + cnt('Drivers', 'warn')) + '</div>' +
-    '<div class="pill bad">Documents expired: ' + (cnt('Vehicles', 'bad') + cnt('Drivers', 'bad')) + '</div>' +
-    '<div class="pill">Open garage repairs: ' + openRep + '</div>' +
-    '<div class="pill">Open LPOs: ' + openLpo + '</div>' +
-    '<div class="pill ' + (istDue.length ? 'warn' : '') + '">Istimara due or expired: own ' + istOwn + istRental + '</div>' +
-    '<div class="pill">Vehicles without driver: ' + free + '</div>' +
-    '<div class="pill">Equipment booked now: ' + bookedNow + ' / ' + (data.Equipment || []).length + '</div>' +
-    '<div class="pill big">Petty cash in hand: ' + t.cashInHand.toFixed(2) + '</div>';
+  const free = vs.filter(v => !activeAssignment(v['Vehicle Number'])).length;
+  const vdocs = vs.filter(v => ['Registration Expiry', 'Insurance Expiry', 'Next Service Date'].some(c => dateStatus(v[c]))).length;
+  const ddocs = ds.filter(d => ['License Expiry', 'Driver ID Expiry'].some(c => dateStatus(d[c]))).length;
+  const pend = (data.PettyIssued || []).filter(r => !yes(r['Bill Received']));
+  const tl = (icon, num, label, cls, g, sub) => ({ icon, num, label, cls: num ? cls : 'ok', go: g, sub });
+  return [
+    tl('🪪', ist.length, 'Istimara due / expired', istBad ? 'bad' : 'warn', "jump('vehicles','Istimara due','veh')", istBad ? istBad + ' expired' : ''),
+    tl('📄', lp.length, 'LPO renewals', lpBad ? 'bad' : 'warn', "jump('lpo','Needs renewal')", lpBad ? lpBad + ' expired' : ''),
+    tl('🔧', openRep, 'Open repairs', 'info', "jump('lpo','All open')"),
+    tl('🚫', free, 'Vehicles without driver', 'warn', "jump('vehicles','No driver','veh')"),
+    tl('📑', vdocs, 'Vehicle documents due', 'warn', "jump('vehicles','Docs due','veh')"),
+    tl('🪪', ddocs, 'Driver documents due', 'warn', "jump('vehicles','Docs due','drv')"),
+    tl('💰', pend.length, 'Bills pending', 'warn', "go('petty')", pend.length ? pend.reduce((a, r) => a + n(r['Amount Given']), 0).toLocaleString() + ' QAR' : '')
+  ];
+}
+function homeScreen() { return searchBox('home', true) + '<div id="list"></div>'; }
+function homeList() {
+  const q = (ui.q.home || '').trim().toLowerCase();
+  if (q) return searchResults(q);
+  return `<div class="bigbtns"><button class="bb c1" onclick="go('vehicles')">🚗<span>Vehicles & Drivers</span></button><button class="bb c2" onclick="go('lpo')">📄<span>LPO Follow-up</span></button><button class="bb c3" onclick="go('petty')">💰<span>Petty Cash</span></button></div>
+  <h4 class="h">Needs attention</h4><div class="tiles">${attention().map(t => `<div class="tile ${t.cls}" onclick="${t.go}"><div class="ti">${t.icon}</div><div class="tn">${t.num}</div><div class="tl">${esc(t.label)}</div>${t.sub ? `<div class="ts">${esc(t.sub)}</div>` : ''}</div>`).join('')}</div>`;
+}
+function searchResults(q) {
+  const dm = dmap();
+  const vs = (data.Vehicles || []).filter(v => vehSearchText(v).includes(q)).slice(0, 15);
+  const ds = (data.Drivers || []).filter(d => (d['Driver Name'] + ' ' + d['Driver Phone']).toLowerCase().includes(q)).slice(0, 10);
+  const ls = lpoRows().filter(x => Object.values(x).join(' ').toLowerCase().includes(q)).slice(0, 10);
+  let h = '';
+  if (vs.length) h += `<h4 class="h">🚗 Vehicles</h4><div class="grid">${vs.map(v => vehCard(v, dm)).join('')}</div>`;
+  if (ds.length) h += `<h4 class="h">👤 Drivers</h4><div class="grid">${ds.map(driverCard).join('')}</div>`;
+  if (ls.length) h += `<h4 class="h">📄 LPO / repairs</h4><div class="grid">${ls.map(x => x._src === 'repair' ? repairCard((data.GarageRepairs || []).find(r => r.ID === x.ID)) : lpoCard(x)).join('')}</div>`;
+  return h || '<p class="empty">Nothing found</p>';
 }
 
-function build() {
-  const nav = document.getElementById('nav');
-  const sec = document.getElementById('sections');
-  Object.keys(SECTIONS).forEach(k => {
-    nav.innerHTML += '<button id="nav-' + k + '" onclick="showSection(\'' + k + '\')">' + SECTIONS[k] + '</button>';
-    const fo = filterOptions(k);
-    const filter = fo ? '<select class="f" onchange="renderSection(\'' + k + '\')">' + fo + '</select>' : '';
-    let buttons = '';
-    if (k !== 'Petty' && k !== 'History') buttons = '<button class="btn" onclick="openForm(\'' + k + '\')">+ Add</button><button class="btn blue" onclick="download(\'' + k + '\')">Download Excel</button>';
-    if (['Fuel', 'Vehicles', 'Drivers', 'Suppliers', 'RentalLPO'].includes(k)) buttons += '<button class="btn blue" onclick="pickImport(\'' + k + '\')">Import Excel</button>';
-    if (k === 'Petty') buttons = '<button class="btn blue" onclick="downloadPetty()">Download Excel</button>';
-    if (k === 'History') buttons = '<button class="btn blue" onclick="downloadHistory()">Download Excel</button>';
-    sec.innerHTML += '<div id="box-' + k + '" class="hidden"><div class="bar"><input class="q" placeholder="' + (k === 'History' ? 'Type vehicle number...' : 'Search vehicle, driver, project, site...') + '" oninput="renderSection(\'' + k + '\')">' + filter + buttons + '</div><div class="scroll">Loading...</div></div>';
+/* ---------- vehicles & drivers ---------- */
+function vehiclesScreen() {
+  const veh = ui.seg === 'veh', tab = veh ? 'Vehicles' : 'Drivers', key = veh ? 'vehicles' : 'drivers';
+  let chips;
+  if (veh) {
+    const rc = Array.from(new Set((data.Vehicles || []).filter(v => v.Ownership === 'Rental' && v['Rental Company']).map(v => 'Rental - ' + v['Rental Company']))).sort();
+    const gr = uniq((data.Vehicles || []).map(v => v['Cost Group']));
+    chips = ['All', 'Own', 'Rental', 'No driver', 'Istimara due', 'Docs due'].concat(rc, gr);
+  } else chips = ['All', 'With vehicle', 'No vehicle', 'Docs due'];
+  return `<div class="seg"><button class="${veh ? 'on' : ''}" onclick="ui.seg='veh';render()">🚗 Vehicles</button><button class="${veh ? '' : 'on'}" onclick="ui.seg='drv';render()">👤 Drivers</button></div>
+  ${searchBox(key)}${chipsHtml(key, chips)}
+  <div class="tools"><button class="btn" onclick="openForm('${tab}')">＋ Add</button><button class="btn blue" onclick="download('${tab}')">⬇ Excel</button><button class="btn blue" onclick="pickImport('${tab}')">⬆ Import</button></div><div id="list"></div>`;
+}
+function vehFilter(v, c) {
+  if (c === 'All') return true;
+  if (c === 'Own' || c === 'Rental') return v.Ownership === c;
+  if (c === 'No driver') return !activeAssignment(v['Vehicle Number']);
+  if (c === 'Istimara due') return !!dateStatus(v['Istimara Expiry']);
+  if (c === 'Docs due') return ['Registration Expiry', 'Insurance Expiry', 'Next Service Date'].some(k => dateStatus(v[k]));
+  if (c.startsWith('Rental - ')) return v.Ownership === 'Rental' && 'Rental - ' + v['Rental Company'] === c;
+  return v['Cost Group'] === c;
+}
+function vehicleList() {
+  const q = (ui.q.vehicles || '').toLowerCase(), c = ui.chip.vehicles || 'All', dm = dmap();
+  const rows = (data.Vehicles || []).filter(v => vehFilter(v, c) && vehSearchText(v).includes(q));
+  shown.Vehicles = rows.map(v => { const a = activeAssignment(v['Vehicle Number']); return { ...v, 'Current Driver': a ? a['Driver Name'] : '' }; });
+  return rows.length ? `<div class="count">${rows.length} vehicles</div><div class="grid">${rows.map(v => vehCard(v, dm)).join('')}</div>` : '<p class="empty">No vehicles found</p>';
+}
+function driverList() {
+  const q = (ui.q.drivers || '').toLowerCase(), c = ui.chip.drivers || 'All';
+  const rows = (data.Drivers || []).filter(d => {
+    const a = driverAssignment(d['Driver Name']);
+    if (c === 'With vehicle' && !a) return false;
+    if (c === 'No vehicle' && a) return false;
+    if (c === 'Docs due' && !['License Expiry', 'Driver ID Expiry'].some(k => dateStatus(d[k]))) return false;
+    return (d['Driver Name'] + ' ' + d['Driver Phone'] + ' ' + (a ? a['Vehicle Number'] + ' ' + a.Project : '')).toLowerCase().includes(q);
   });
-  showSection('Assignments');
+  shown.Drivers = rows.map(d => { const a = driverAssignment(d['Driver Name']); return { ...d, 'Current Vehicle': a ? a['Vehicle Number'] : '' }; });
+  return rows.length ? `<div class="count">${rows.length} drivers</div><div class="grid">${rows.map(driverCard).join('')}</div>` : '<p class="empty">No drivers found</p>';
+}
+function openDriver(name) {
+  const d = (data.Drivers || []).find(x => same(x['Driver Name'], name)); if (!d) return;
+  const cu = driverAssignment(name);
+  const past = (data.Assignments || []).filter(x => same(x['Driver Name'], name) && assignStatus(x) === 'Past');
+  document.getElementById('modalCard').innerHTML = `<h3>👤 ${esc(d['Driver Name'])}</h3>
+    <div class="line">${tel(d['Driver Phone'])}</div>
+    <div class="badges">${dBadge('License', d['License Expiry'], true)}${dBadge('ID', d['Driver ID Expiry'], true)}</div>
+    <div class="line">${cu ? `🚗 Now on <b>${esc(cu['Vehicle Number'])}</b> · ${esc(cu.Project || '')} ${esc(cu.Site || '')}` : badge('No vehicle now', 'warn')}</div>
+    ${past.length ? `<details><summary>Past vehicles (${past.length})</summary>${past.map(x => `<div class="line">🚗 ${esc(x['Vehicle Number'])} · ${esc(x['Assigned From'])} to ${esc(x['Assigned Until'])}</div>`).join('')}</details>` : ''}
+    <div class="row">${cu ? `<button class="btn" onclick="closeForm();go('vehicle/${enc(cu['Vehicle Number'])}')">Open vehicle</button>` : ''}<button class="btn blue" onclick="openForm('Drivers','${d.ID}')">✏️ Edit</button><button class="btn blue" onclick="closeForm()">Close</button></div>`;
+  document.getElementById('modal').classList.remove('hidden');
 }
 
-build();
-reload().catch(() => { document.getElementById('summary').innerHTML = '<div class="pill bad">Could not load data. Check the web app link.</div>'; });
+/* ---------- vehicle detail ---------- */
+function vAct(k) {
+  const num = curVeh, a = activeAssignment(num), t = todayStr();
+  const v = (data.Vehicles || []).find(x => same(x['Vehicle Number'], num));
+  const P = { 'Vehicle Number': num };
+  if (k === 'edit') return openForm('Vehicles', v.ID);
+  if (k === 'driver') return openForm('Assignments', '', a ? { ...P, Project: a.Project, Site: a.Site, 'Duty From': a['Duty From'], 'Duty To': a['Duty To'] } : P);
+  if (k === 'renew') return openForm('Renewals', '', P);
+  if (k === 'repair') return openForm('GarageRepairs', '', P);
+  if (k === 'fuel') return openForm('Fuel', '', P);
+  if (k === 'incident') return openForm('Incidents', '', { ...P, 'Driver Name': a ? a['Driver Name'] : '' });
+  if (k === 'xls') return downloadVehicle();
+}
+function vehicleDetail(num) {
+  curVeh = num;
+  const v = (data.Vehicles || []).find(x => same(x['Vehicle Number'], num));
+  if (!v) return `<p class="empty">${esc(num)} is not in the Vehicles list yet.</p>`;
+  const dm = dmap(), a = activeAssignment(num), d = a ? (dm[String(a['Driver Name']).trim().toLowerCase()] || {}) : {};
+  const mine = tab => (data[tab] || []).filter(r => same(r['Vehicle Number'], num));
+  const past = mine('Assignments').filter(x => assignStatus(x) === 'Past').sort((x, y) => dateOnly(y['Assigned From']) - dateOnly(x['Assigned From']));
+  const reps = mine('GarageRepairs'), fuel = mine('Fuel'), inc = mine('Incidents'), ren = mine('Renewals');
+  const lp = lpoRows().filter(x => x._src === 'lpo' && x.Type === 'Rental' && x.Vehicles.split(', ').includes(num));
+  const sum = (rows, c) => rows.reduce((t, r) => t + n(r[c]), 0).toLocaleString();
+  const doc = (label, col) => `<div class="doc"><span>${label}</span><span>${esc(v[col] || '-')} ${stBadge(v[col])}</span></div>`;
+  const own = v.Ownership === 'Rental' ? badge('Rental - ' + (v['Rental Company'] || '?'), 'info') : v.Ownership === 'Own' ? badge('Own', 'ok') : '';
+  return `<div class="hero"><div class="plate big">${esc(num)}</div><div>${esc([v.Make, v.Model, v['Model Year'], v['Vehicle Type']].filter(Boolean).join(' · '))}</div>
+    <div class="badges">${own}${v['Cost Group'] ? badge(v['Cost Group'], 'grey') : ''}${v.Status ? badge(v.Status, 'grey') : ''}${v['Rent per Month'] ? badge(Number(v['Rent per Month']).toLocaleString() + ' / month', 'purple') : ''}</div>
+    <div class="acts"><button class="btn small" onclick="vAct('edit')">✏️ Edit</button><button class="btn small" onclick="vAct('xls')">⬇ Excel</button></div></div>
+  <div class="sec"><h4>👤 Driver</h4>${a ? `<div class="line"><b>${esc(a['Driver Name'])}</b> ${tel(d['Driver Phone'])}</div><div class="line">${esc(a.Project || '')} ${esc(a.Site || '')} · Duty ${esc(a['Duty From'] || '-')} to ${esc(a['Duty To'] || '-')}</div>` : badge('No driver assigned', 'warn')}
+    <div class="acts"><button class="btn small" onclick="vAct('driver')">${a ? '🔁 Change driver' : '＋ Assign driver'}</button></div>
+    ${past.length ? `<details><summary>Past drivers (${past.length})</summary>${past.map(x => `<div class="line">${esc(x['Driver Name'])} · ${esc(x['Assigned From'])} to ${esc(x['Assigned Until'])}</div>`).join('')}</details>` : ''}</div>
+  <div class="sec"><h4>🪪 Documents</h4>${doc('Istimara', 'Istimara Expiry')}${doc('Registration', 'Registration Expiry')}${doc('Insurance', 'Insurance Expiry')}${doc('Next service', 'Next Service Date')}${v['Next Service KM'] ? `<div class="doc"><span>Service KM</span><span>${esc(v['Next Service KM'])}</span></div>` : ''}
+    <div class="acts"><button class="btn small" onclick="vAct('renew')">🔄 Renewed</button></div></div>
+  <div class="sec"><h4>🔧 Repairs (${reps.length})</h4>${reps.map(repairCard).join('')}<div class="acts"><button class="btn small" onclick="vAct('repair')">＋ Add repair</button></div></div>
+  ${lp.length ? `<div class="sec"><h4>📄 Rental LPO</h4>${lp.map(x => `<div class="line">${esc(x['LPO Number'])} ${vBadge(x['Valid Till'])} ${x.Renewal ? badge('Renewal ' + x.Renewal.toLowerCase(), 'purple') : ''}</div>`).join('')}</div>` : ''}
+  <div class="sec"><h4>⛽ Fuel (${fuel.length})</h4>${fuel.length ? `<div class="line">Total ${sum(fuel, 'Litres')} L · ${sum(fuel, 'Amount')} QAR</div>${fuel.slice(-5).reverse().map(r => `<div class="line" onclick="openForm('Fuel','${r.ID}')">${esc(r.Month)} · ${esc(r.Litres)} L · ${esc(r.Amount)} · ${esc(r.Source)}</div>`).join('')}` : ''}<div class="acts"><button class="btn small" onclick="vAct('fuel')">＋ Add fuel</button></div></div>
+  <div class="sec"><h4>⚠️ Incidents & fines (${inc.length})</h4>${inc.map(r => `<div class="line" onclick="openForm('Incidents','${r.ID}')">${esc(r.Date)} · ${esc(r.Type)} · ${esc(r.Amount)} · ${esc(r.Details)} ${badge(r.Status || '-', r.Status === 'Open' ? 'warn' : 'ok')}</div>`).join('')}<div class="acts"><button class="btn small" onclick="vAct('incident')">＋ Add</button></div></div>
+  ${ren.length ? `<div class="sec"><h4>🔄 Renewals (${ren.length}) · ${sum(ren, 'Cost')} QAR</h4>${ren.map(r => `<div class="line" onclick="openForm('Renewals','${r.ID}')">${esc(r.Document)} · ${esc(r['Renewed On'])} · ${esc(r.Cost)} QAR · till ${esc(r['New Expiry'])}</div>`).join('')}</div>` : ''}`;
+}
+function downloadVehicle() {
+  const num = curVeh, wb = XLSX.utils.book_new();
+  const strip = rows => rows.map(r => { const o = { ...r }; delete o.ID; return o; });
+  const mine = tab => strip((data[tab] || []).filter(r => same(r['Vehicle Number'], num)));
+  [['Vehicle', mine('Vehicles')], ['Drivers', mine('Assignments')], ['Repairs', mine('GarageRepairs')], ['Fuel', mine('Fuel')], ['Incidents', mine('Incidents')], ['Renewals', mine('Renewals')]].forEach(x => { if (x[1].length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(x[1]), x[0]); });
+  XLSX.writeFile(wb, 'Vehicle-' + num + '.xlsx');
+}
+
+/* ---------- LPO follow-up ---------- */
+function lpoGroups() {
+  const reps = (data.GarageRepairs || []).map(r => ({ k: 'r', r, st: garageStage(r) }));
+  const lps = lpoRows().filter(x => x._src === 'lpo').map(x => ({ k: 'l', x }));
+  const openReps = reps.filter(i => i.st !== 'Closed').sort((a, b) => (daysOpen(b.r) || 0) - (daysOpen(a.r) || 0));
+  const openLps = lps.filter(i => i.x.Status === 'Open').sort((a, b) => (dateOnly(a.x['Valid Till']) || 9e15) - (dateOnly(b.x['Valid Till']) || 9e15));
+  const by = s => openReps.filter(i => s.includes(i.st));
+  return {
+    'All open': openReps.concat(openLps), 'Quotation / CS': by(['Open - quotations pending', 'Open - CS to create']), 'Approval': by(['Open - waiting approval']),
+    'LPO pending': by(['Open - waiting LPO']), 'Invoice pending': by(['Open - waiting invoice']), 'GRN pending': by(['Open - waiting GRN']),
+    'Rental / other LPO': openLps, 'Needs renewal': lps.filter(i => i.x._warn || (i.x.Renewal === 'Requested' && i.x.Status === 'Open')),
+    'Closed': reps.filter(i => i.st === 'Closed').concat(lps.filter(i => i.x.Status === 'Closed'))
+  };
+}
+function lpoScreen() {
+  const g = lpoGroups(), counts = {}; LPO_CHIPS.forEach(c => { counts[c] = g[c].length; });
+  shown.RentalLPO = lpoRows();
+  return `${chipsHtml('lpo', LPO_CHIPS, counts)}${searchBox('lpo')}<div class="tools"><button class="btn" onclick="openForm('GarageRepairs')">＋ New repair</button><button class="btn" onclick="openForm('RentalLPO')">＋ New LPO</button><button class="btn blue" onclick="download('RentalLPO')">⬇ Excel</button></div><div id="list"></div>`;
+}
+function lpoList() {
+  const g = lpoGroups(), q = (ui.q.lpo || '').toLowerCase();
+  const items = (g[ui.chip.lpo || 'All open'] || []).filter(i => Object.values(i.k === 'r' ? i.r : i.x).join(' ').toLowerCase().includes(q));
+  return items.length ? `<div class="grid">${items.map(i => i.k === 'r' ? repairCard(i.r) : lpoCard(i.x)).join('')}</div>` : '<p class="empty">Nothing here 🎉</p>';
+}
+
+/* ---------- petty cash ---------- */
+function pettyScreen() {
+  const t = pettyTotals(), iss = data.PettyIssued || [], rec = data.PettyReceived || [];
+  shown.PettyReceived = rec; shown.PettyIssued = iss;
+  const by = {}; iss.filter(r => !yes(r['Bill Received'])).forEach(r => { (by[r.Driver || '-'] = by[r.Driver || '-'] || []).push(r); });
+  const tot = rows => rows.reduce((a, r) => a + n(r['Amount Given']), 0);
+  const names = Object.keys(by).sort((a, b) => tot(by[b]) - tot(by[a]));
+  const recent = rec.map(r => ({ t: 'in', d: r.Date, a: r.Amount, x: r.Note || 'From accounts', id: r.ID })).concat(iss.map(r => ({ t: 'out', d: r.Date, a: r['Amount Given'], x: (r.Driver || '') + ' · ' + (r.Purpose || ''), id: r.ID })))
+    .sort((a, b) => (dateOnly(b.d) || 0) - (dateOnly(a.d) || 0)).slice(0, 12);
+  return `<div class="cash"><div class="cl">Cash in hand</div><div class="cn">${t.cashInHand.toLocaleString(undefined, { minimumFractionDigits: 2 })}</div><div class="cs">Received ${t.rec.toLocaleString()} · Given ${t.giv.toLocaleString()} · Bills pending ${t.pending.toLocaleString()}</div></div>
+  <div class="tools"><button class="btn" onclick="openForm('PettyReceived')">⬇ Received from accounts</button><button class="btn red" onclick="openForm('PettyIssued')">⬆ Gave to driver</button><button class="btn blue" onclick="downloadPetty()">Excel</button></div>
+  <h4 class="h">🧾 Bills pending (${names.length} drivers)</h4>
+  ${names.length ? names.map(nm => `<div class="card warn"><div class="top"><span class="plate sm">👤 ${esc(nm)}</span>${badge(tot(by[nm]).toLocaleString() + ' QAR', 'bad')}</div>${by[nm].map(r => `<div class="line pr"><span>${esc(r.Date)} · ${esc(r.Purpose || '')} ${esc(r['Vehicle or Project'] || '')}</span><span><b>${esc(r['Amount Given'])}</b> <button class="btn small" onclick="openForm('PettyIssued','${r.ID}')">＋ Bill</button></span></div>`).join('')}</div>`).join('') : '<p class="empty">All bills received 🎉</p>'}
+  <h4 class="h">Recent</h4>${recent.map(r => `<div class="line pr card" onclick="openForm('${r.t === 'in' ? 'PettyReceived' : 'PettyIssued'}','${r.id}')"><span>${r.t === 'in' ? '⬇️' : '⬆️'} ${esc(r.d)} · ${esc(r.x)}</span><b class="${r.t === 'in' ? 'g' : 'r'}">${r.t === 'in' ? '+' : '-'}${esc(r.a)}</b></div>`).join('')}`;
+}
+
+/* ---------- more + generic lists ---------- */
+function moreScreen() {
+  return `<div class="tiles">${Object.keys(LISTCFG).map(k => `<div class="tile info" onclick="go('list/${k}')"><div class="ti">${LISTCFG[k].icon}</div><div class="tl">${LISTCFG[k].label}</div></div>`).join('')}<div class="tile ok" onclick="reload()"><div class="ti">🔃</div><div class="tl">Refresh data</div></div></div>`;
+}
+function listScreen(tab) {
+  return `${searchBox('list_' + tab)}<div class="tools"><button class="btn" onclick="openForm('${tab}')">＋ Add</button><button class="btn blue" onclick="download('${tab}')">⬇ Excel</button>${['Fuel', 'Suppliers'].includes(tab) ? `<button class="btn blue" onclick="pickImport('${tab}')">⬆ Import</button>` : ''}</div><div id="list"></div>`;
+}
+function listItems(tab) {
+  const c = LISTCFG[tab], q = (ui.q['list_' + tab] || '').toLowerCase();
+  const rows = (data[tab] || []).map(r => c.derive ? c.derive(r) : r).filter(r => Object.values(r).join(' ').toLowerCase().includes(q));
+  shown[tab] = rows;
+  return rows.length ? `<div class="count">${rows.length}</div><div class="grid">${rows.map(r => `<div class="card ${c.cls ? c.cls(r) : ''}" onclick="openForm('${tab}','${r.ID}')"><div class="top"><span class="plate sm">${esc(r[c.title])}</span>${c.badge ? c.badge(r) : ''}</div><div class="kv">${c.sub.map(f => r[f] !== undefined && r[f] !== '' ? `<span><i>${f}</i> ${esc(r[f])}</span>` : '').join('')}</div></div>`).join('')}</div>` : '<p class="empty">Nothing here yet. Tap ＋ Add.</p>';
+}
+
+/* ---------- forms ---------- */
+function fieldHtml(tab, f, v) {
+  const opts = OPTIONS[tab + '.' + f] || dynOpts(tab, f), lab = `<label>${f}</label>`;
+  if (opts) return lab + `<select data-f="${f}"><option></option>${(v && !opts.includes(v) ? opts.concat([v]) : opts).map(o => `<option${v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  if (YESNO.includes(f)) return lab + `<select data-f="${f}"><option></option><option${yes(v) ? ' selected' : ''}>Yes</option><option${String(v).toLowerCase() === 'no' ? ' selected' : ''}>No</option></select>`;
+  const type = DATEF.includes(f) ? 'date' : f === 'Month' ? 'month' : (f === 'Duty From' || f === 'Duty To') ? 'time' : 'text';
+  return lab + `<input data-f="${f}" type="${type}" value="${esc(v)}">`;
+}
+function openForm(tab, id, preset) {
+  const rows = data[tab] || [], t = todayStr();
+  const r = { ...(id ? rows.find(x => x.ID === id) || {} : {}) };
+  preset = Object.assign({}, preset || {});
+  if (!id) {
+    const d = { Assignments: { 'Assigned From': t }, GarageRepairs: { 'Started On': t }, PettyReceived: { Date: t }, PettyIssued: { Date: t }, Renewals: { 'Renewed On': t }, Incidents: { Date: t }, Fuel: { Month: t.slice(0, 7) } }[tab] || {};
+    Object.keys(d).forEach(k => { if (!preset[k]) preset[k] = d[k]; });
+  }
+  const all = FIELDS[tab], basic = BASIC[tab] || all, val = f => r[f] || preset[f] || '';
+  const more = all.filter(f => !basic.includes(f));
+  let h = `<h3>${id ? '✏️ Edit' : '➕ Add'} ${esc(TITLES[tab] || tab)}</h3>` + basic.map(f => fieldHtml(tab, f, val(f))).join('');
+  if (more.length) h += `<details><summary>More details</summary>${more.map(f => fieldHtml(tab, f, val(f))).join('')}</details>`;
+  const dls = [];
+  all.forEach((f, i) => {
+    if (OPTIONS[tab + '.' + f] || dynOpts(tab, f) || YESNO.includes(f)) return;
+    let attrs = '';
+    const sg = suggestFor(tab, f);
+    if (sg && sg.length) { attrs += ` list="dl${i}" autocomplete="off"`; dls.push(`<datalist id="dl${i}">${sg.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`); }
+    if (NUMF.includes(f)) attrs += ' inputmode="decimal"';
+    if (/phone/i.test(f)) attrs += ' inputmode="tel"';
+    if (attrs) h = h.replace(`data-f="${f}"`, `data-f="${f}"${attrs}`);
+  });
+  h += dls.join('') + `<div class="row"><button class="btn" onclick="saveForm('${tab}','${id || ''}')">💾 Save</button><button class="btn blue" onclick="cancelForm('${tab}')">Cancel</button>${id ? `<button class="btn red" onclick="deleteRow('${tab}','${id}')">🗑 Delete</button>` : ''}</div>`;
+  document.getElementById('modalCard').innerHTML = h;
+  document.getElementById('modal').classList.remove('hidden');
+}
+async function deleteRow(tab, id) {
+  if (!confirm('Delete this entry?')) return;
+  closeForm();
+  if (await api({ action: 'delete', tab: tab, id: id })) { await reload(); if (tab === 'LPOInvoices') openInvoices(lastLpo); }
+}
+
+/* ---------- start ---------- */
+window.addEventListener('hashchange', render);
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => go(b.dataset.t));
+render();
+reload().catch(() => { document.getElementById('app').innerHTML = '<p class="empty">Could not load data. Check the web app link and your internet.</p>'; });
 </script>
 </body>
 </html>
