@@ -29,8 +29,8 @@ a { color:var(--blue); }
 .seg { display:flex; background:#dbe3ee; border-radius:14px; padding:4px; margin-bottom:10px; }
 .seg button { flex:1; border:0; background:none; padding:10px; font-size:15px; font-weight:700; border-radius:11px; color:#334155; }
 .seg button.on { background:#fff; color:var(--blue); box-shadow:0 2px 6px rgba(0,0,0,.12); }
-.chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 10px; }
-.chip { flex:none; border:2px solid #dbe3ee; background:#fff; border-radius:20px; padding:7px 13px; font-size:14px; color:#334155; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; padding:2px 0 12px; }
+.chip { border:2px solid #dbe3ee; background:#fff; border-radius:20px; padding:6px 12px; font-size:13.5px; color:#334155; }
 .chip.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:700; }
 .tools { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
 .count { font-size:13px; color:var(--mut); margin:0 2px 6px; }
@@ -394,7 +394,7 @@ function lpoRows() {
       inv = mine.length + (exp ? ' / ' + exp : '');
       grn = withGrn + ' / ' + mine.length;
       const allGrn = mine.length > 0 && withGrn >= mine.length;
-      status = r['End Date'] ? ((dateOnly(r['End Date']) < today && allGrn) ? 'Closed' : 'Open') : ((allGrn && mine.length >= exp) ? 'Closed' : 'Open');
+      status = r['End Date'] ? ((dateOnly(r['End Date']) < today && allGrn && (!exp || mine.length >= exp)) ? 'Closed' : 'Open') : ((allGrn && mine.length >= exp) ? 'Closed' : 'Open');
     } else {
       inv = r['Invoice Number'] || '-';
       grn = r['GRN Number'] || '-';
